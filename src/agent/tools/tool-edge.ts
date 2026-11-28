@@ -12,6 +12,13 @@ export function readArgs(args: JsonObject, tool: string) {
 	}
 	return {
 		text,
+		// A name is what the record and the page look a thing up by. The model marks concepts in **bold** and code in
+		// backticks, and a name kept with such marks would not match the same name without them.
+		name(field: string): string {
+			return text(field)
+				.replace(/\*\*|`/g, '')
+				.trim()
+		},
 		// Models fill optional fields with "" as often as they leave them out, so "" means not given.
 		optionalText(name: string): string | undefined {
 			return args[name] === undefined || args[name] === '' ? undefined : text(name)

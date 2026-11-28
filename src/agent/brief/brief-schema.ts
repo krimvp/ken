@@ -156,7 +156,7 @@ export function readBrief(raw: JsonObject, quoteOf: (raw: JsonObject, problems: 
 					problems.push(`Its meaning has ${wordCount(means)} words; keep it to ${meansWords}.`)
 				}
 				const quoted = isObject(each.quote) ? [fileQuote(each.quote, problems)] : []
-				return { name: term.text('name').trim(), note: means, quotes: quoted, replaces: null }
+				return { name: term.name('name'), note: means, quotes: quoted, replaces: null }
 			},
 		})),
 		left: [

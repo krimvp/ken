@@ -147,7 +147,7 @@ export function viewsSchema<Q extends JsonObject>(quote: Q) {
 									description: `What crosses, at most ${B.text} characters, such as "worker messages"`,
 								},
 								how: CALL_HOW,
-								topic: { type: 'string', description: 'For an event: the topic it travels on' },
+								topic: { type: 'string', description: 'For an event: the topic it is sent on' },
 								from_quotes: { ...quotes, description: 'The lines on the from side, such as the call or the send' },
 								to_quotes: { ...quotes, description: 'The lines on the to side, such as the handler or the read' },
 							},
@@ -191,7 +191,7 @@ export function readViews(raw: JsonObject): ViewsDraft {
 				return {
 					id: read.text('id'),
 					kind: pick(OUTSIDE_KINDS, each.kind) ?? 'system',
-					name: read.text('name'),
+					name: read.name('name'),
 					line: read.text('line'),
 					quotes: quotesOf(each.quotes),
 				}
@@ -216,7 +216,7 @@ export function readViews(raw: JsonObject): ViewsDraft {
 				return {
 					id: read.text('id'),
 					kind: pick(FRAME_KINDS, each.kind) ?? 'other',
-					name: read.text('name'),
+					name: read.name('name'),
 					line: read.text('line'),
 					in: read.optionalText('in') ?? null,
 					copies:

@@ -586,7 +586,7 @@ function layoutOf(raw: JsonObject, quoteOf: ReadQuote, problems: string[]): Layo
 		at: layout.optionalText('at'),
 		parts: listOf(raw.parts).map((each) => {
 			const part = readArgs(each, 'show part')
-			return { name: part.text('name'), job: part.text('job'), paths: texts(each.paths) }
+			return { name: part.name('name'), job: part.text('job'), paths: texts(each.paths) }
 		}),
 		arrows: optionalList(raw.arrows).map((each) => {
 			const arrow = readArgs(each, 'show arrow')
@@ -598,7 +598,7 @@ function layoutOf(raw: JsonObject, quoteOf: ReadQuote, problems: string[]): Layo
 				problems.push('An arrow between parts quotes a file of the project, never a saved session.')
 				return []
 			})
-			return { from: arrow.text('from'), to: arrow.text('to'), text: arrow.text('text'), quotes }
+			return { from: arrow.name('from'), to: arrow.name('to'), text: arrow.text('text'), quotes }
 		}),
 		about: layout.optionalText('about'),
 		flows: texts(raw.flows),
@@ -615,7 +615,7 @@ function stepOf(raw: JsonObject): { number: number; text: string } {
 function topicOf(raw: JsonObject, quoteOf: ReadQuote) {
 	const topic = readArgs(raw, 'show topic')
 	return {
-		name: topic.text('name'),
+		name: topic.name('name'),
 		quotes: listOf(raw.quotes).map(quoteOf),
 		note: topic.text('note'),
 		replaces: topic.optionalText('replaces') ?? null,

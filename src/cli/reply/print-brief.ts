@@ -62,7 +62,7 @@ export function briefPrinter(paint: Paint, other: (item: Item) => string) {
 				paint('bold', `  ${brief ? `${brief.points}.` : '-'} ${unmarked(line)}`),
 				...(drawn ? [paint('dim', `     ${drawn}`)] : []),
 				`     ${marked(card.claim.text, paint)}`,
-				...(long === card.claim.text ? [] : [`     ${marked(long, paint)}`]),
+				...(long === card.claim.text ? [] : long.split('\n').map((each) => `     ${marked(each, paint)}`)),
 				`     ${paint('green', '[checked]')}`,
 				...quotes,
 			]

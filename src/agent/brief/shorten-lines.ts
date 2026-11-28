@@ -12,7 +12,7 @@ export type TooLong = { text: string; most: number; whole: string; quotes: strin
 export type Shorten = (lines: TooLong[], signal: AbortSignal) => Promise<(string | null)[]>
 
 export const SHORTEN_PROMPT =
-	'You shorten lines that ken shows a developer about their own code. Each line has more words than its limit. Write each again as one whole sentence in at most its limit of words. Keep what it says, and say only what its quoted lines show: cut words, never add a fact. Use short, literal words. Reply with a JSON list of the new lines, in the order given, and nothing else.'
+	'You shorten lines that ken shows a developer about their own code. Each line has more words than its limit. Write each again as one whole sentence in at most its limit of words. Keep what it says, and say only what its quoted lines show: cut words, never add a fact. Use short, literal words, and keep a word marked as **bold** marked. Reply with a JSON list of the new lines, in the order given, and nothing else.'
 
 export function shortenQuestion(lines: TooLong[]): string {
 	return lines

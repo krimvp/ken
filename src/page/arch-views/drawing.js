@@ -186,7 +186,7 @@ function frameHtml(placed, view) {
 	const label = labelRect(placed)
 	const copies = copiesOf(frame)
 	return `<div class="k-rt-frame depth-${Math.min(placed.depth, 3)}${DASHED.includes(frame.kind) ? ' is-dashed' : ''}${view.brief === id ? ' is-picked' : ''}" style="${px(placed)}">
-		<button class="k-rt-flabel" style="width:${label.w}px" data-act="brief-open" data-concept="${esc(id)}" data-key="frame-${esc(frame.id)}" aria-pressed="${view.brief === id}" aria-label="${esc(`${FRAME_NAMES[frame.kind] ?? 'Frame'}: ${frame.name}${copies ? `, ${copies}` : ''}`)}">${mark(frame.kind)}<span class="k-rt-fname">${esc(frame.name)}</span>${copies ? `<span class="k-rt-copies">${copies}</span>` : ''}</button>
+		<button class="k-rt-flabel" style="--w:${label.w}px" data-act="brief-open" data-concept="${esc(id)}" data-key="frame-${esc(frame.id)}" aria-pressed="${view.brief === id}" aria-label="${esc(`${FRAME_NAMES[frame.kind] ?? 'Frame'}: ${frame.name}${copies ? `, ${copies}` : ''}`)}">${mark(frame.kind)}<span class="k-rt-fname">${esc(frame.name)}</span>${copies ? `<span class="k-rt-copies">${copies}</span>` : ''}</button>
 	</div>`
 }
 

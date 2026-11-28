@@ -53,11 +53,14 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const { x, y, z } = arch.cam
 		world.style.transform = `translate(${x}px, ${y}px) scale(${z})`
 		world.style.setProperty('--inv', String(1 / z))
-		const was = [el.classList.contains('is-far'), el.classList.contains('is-tiny')]
 		el.classList.toggle('is-far', z < FAR)
 		el.classList.toggle('is-tiny', z < TINY)
-		// A name is larger against its block when zoomed far out, so how many of its words fit changes there.
-		if (was[0] !== z < FAR || was[1] !== z < TINY) fitWords(el)
+		// A name grows against its block as the drawing is zoomed out, so how many of its words fit changes with it.
+		const size = `${Math.round(Math.min(Math.max(22, 12.5 / z), 28))} ${z < FAR} ${z < TINY}`
+		if (el.dataset.nameSize !== size) {
+			el.dataset.nameSize = size
+			fitWords(el)
+		}
 		const label = el.querySelector('#arch-zoom')
 		if (label) label.textContent = `${Math.round(z * 100)}%`
 		const seen = el.querySelector('#arch-mm-view')
@@ -184,6 +187,11 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		if (dx !== 0 || dy !== 0) panBy(dx, dy)
 	}
 
+	// The hand takes over from an ease that still runs: while it ran, the drawing would not follow a drag or the wheel.
+	const settle = () => {
+		for (const each of canvas()?.querySelector('#arch-world')?.getAnimations() ?? []) each.cancel()
+	}
+
 	let drag = null
 	page.addEventListener('pointerdown', (event) => {
 		const el = canvas()
@@ -198,6 +206,7 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y]
 		if (!drag.moved && Math.hypot(dx, dy) < DRAG) return
 		drag.moved = true
+		settle()
 		canvas()?.classList.add('is-dragging')
 		arch.cam = { ...drag.cam, x: drag.cam.x + dx, y: drag.cam.y + dy }
 		arch.moved = true
@@ -220,6 +229,7 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 			const el = canvas()
 			if (!el || !event.target.closest('#arch-canvas') || event.target.closest('.k-float')) return
 			event.preventDefault()
+			settle()
 			const frame = el.getBoundingClientRect()
 			zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - frame.left, event.clientY - frame.top)
 		},
