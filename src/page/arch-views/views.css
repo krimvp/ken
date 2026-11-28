@@ -402,7 +402,9 @@
 	stroke-width: 5;
 }
 
-.k-canvas.layer-processes .k-rt-line:not(.is-lit, .is-tie) {
+/* The other lines step back only where the process lights one. On a drawing it lights none of, such as "In its
+   world", stepping every line back left nothing to read. */
+.k-canvas.layer-processes:has(.k-rt-line.is-lit) .k-rt-line:not(.is-lit, .is-tie) {
 	opacity: 0.3;
 }
 
@@ -455,7 +457,7 @@
 	border-color: var(--k-brand);
 }
 
-.k-canvas.layer-processes .k-rt-label:not(.is-lit) {
+.k-canvas.layer-processes:has(.k-rt-line.is-lit) .k-rt-label:not(.is-lit) {
 	opacity: 0.45;
 }
 

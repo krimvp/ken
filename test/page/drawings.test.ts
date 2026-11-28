@@ -275,6 +275,35 @@ test('in its world the project is in the middle, people above, and each crossing
 	assert.ok(worldLayout(DEMO.world, DEMO_PARTS).lines.length === DEMO.world.crossings.length)
 })
 
+// As ken's model drew ken itself: the two labels below the project lay one over the other.
+test('two systems the project both sends to and hears from stand below it, and their labels do not meet', () => {
+	const system = (id: string) => ({ id, kind: 'system', name: id, line: `What ${id} is.`, quotes: [] })
+	const crossing = (outside: string, direction: string, how: string, text: string) => ({
+		id: `${outside}-${how}`,
+		outside,
+		text,
+		how,
+		direction,
+		quotes: [],
+	})
+	const world = {
+		outside: [system('model'), system('repository'), system('sessions'), system('cli')],
+		crossings: [
+			crossing('model', 'both', 'https', 'prompts, code and session text'),
+			crossing('repository', 'in', 'process', 'git history and diffs'),
+			crossing('repository', 'in', 'file', 'files at a commit'),
+			crossing('sessions', 'in', 'file', 'saved session text'),
+			crossing('cli', 'both', 'process', 'each request and its reply'),
+		],
+	}
+	const parts = ['Agent', 'Checks', 'Picture', 'Record', 'Page', 'Commands']
+	const labels = worldLayout(world, parts).lines.flatMap((line) => (line.label ? [line.label] : []))
+	assert.equal(labels.length, world.crossings.length)
+	for (const [i, a] of labels.entries()) {
+		for (const b of labels.slice(i + 1)) assert.ok(!meets(a, b), 'two labels lie one over the other')
+	}
+})
+
 const {
 	viewsOffered,
 	viewOn,
