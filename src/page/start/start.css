@@ -575,7 +575,15 @@
 	display: none;
 }
 
-.k-first.is-small blockquote {
+/* Once the parts are named, their picture leads the card and the quote under it is short too. */
+.k-first.is-named .k-first-named {
+	padding-top: 0;
+	padding-bottom: 16px;
+	border-top: 0;
+	border-bottom: 1px solid var(--k-line);
+}
+
+.k-first:is(.is-small, .is-named) blockquote {
 	display: -webkit-box;
 	overflow: hidden;
 	font-size: 15px;
@@ -703,6 +711,11 @@
 	/* On a phone what ken does next comes right under the quote, and the facts after it. */
 	.k-first-facts {
 		order: 1;
+	}
+
+	/* On a phone a reader who has been here before gets where to start next, not the size of the project again. */
+	.k-first.is-small .k-first-facts {
+		display: none;
 	}
 
 	.k-first-quote blockquote {

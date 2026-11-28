@@ -160,10 +160,13 @@ export function firstVisitHtml(view, { mapHtml, routeHtml }) {
 			: small
 				? `<div class="k-first-named">${line()}</div>`
 				: `<div class="k-first-named"><div class="k-first-map">${mapHtml(look, { lit: [], key: 'first-map' })}</div>${line()}<button class="k-btn is-big" data-act="go-page" data-page="architecture" data-key="first-primary">See how it works${icon('right')}</button></div>`
+	// Once ken's model has named the parts, its picture, its line and the way in come first, and the project's own
+	// words and the facts follow in their short form: the two say the same thing, and the reader came for the picture.
+	const lead = Boolean(look?.named) && !small
 	const read = first?.kind === 'ok'
-	const facts = read ? factsHtml(first.look, small) : ''
+	const facts = read ? factsHtml(first.look, small || lead) : ''
 	const words = read
 		? wordsHtml(first.look, project)
 		: `<div class="k-first-words"><p class="k-eyebrow">What it is, in its own words</p><h2 id="first-title">${esc(project)}</h2><p class="k-first-none">${first?.kind === 'failed' ? `ken could not read it. ${esc(first.message)}` : 'Reading the README and the manifests.'}</p></div>`
-	return `<section class="k-tile k-first${small ? ' is-small' : ''}" aria-labelledby="first-title">${words}${facts}${said}</section>`
+	return `<section class="k-tile k-first${small ? ' is-small' : ''}${lead ? ' is-named' : ''}" aria-labelledby="first-title">${lead ? said : ''}${words}${facts}${lead ? '' : said}</section>`
 }
