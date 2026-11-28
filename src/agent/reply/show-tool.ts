@@ -1069,7 +1069,7 @@ const LAYOUT_SCHEMA = {
 		},
 		arrows: {
 			type: 'array',
-			description: `At most ${LAYOUT_BOUNDS.arrows}: which part uses which, by the relation that matters when the code runs (calls, launches as its own process, reads the files of) before an import of types. Each rests on lines from a file of the part it starts at that name a folder or file of the part it ends at, as an import line does. A comment does not count. Leave out an arrow you cannot quote that way.`,
+			description: `At most ${LAYOUT_BOUNDS.arrows}: which part uses which, by the relation that matters when the code runs (calls, launches as its own process, reads the files of) before an import of types. Each rests on lines of code from a file of the part it starts at. One quote names a folder or file of the part it ends at, as an import line does, and a second may be the line that calls a name that import brings in. A comment does not count. Leave out an arrow you cannot quote that way.`,
 			items: {
 				type: 'object',
 				properties: {
@@ -1082,7 +1082,8 @@ const LAYOUT_SCHEMA = {
 					},
 					quotes: {
 						type: 'array',
-						description: "Each with path and text. A quote with no commit is read at the layout's at.",
+						description:
+							"Each with path and text. A quote with no commit is read at the layout's at. The import that names the other part, and the call the verb is about.",
 						items: QUOTE,
 					},
 				},

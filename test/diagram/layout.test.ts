@@ -9,7 +9,7 @@ const { root } = buildRepository([
 		message: 'feat: start',
 		files: {
 			'src/server/serve.ts':
-				"import { answer } from '../agent/answer.ts'\nexport const port = 80\nexport const restored = 1\n// the answers come from\n// ../agent/answer.ts\n",
+				"import { answer } from '../agent/answer.ts'\nexport const port = 80\nexport const restored = 1\n// the answers come from\n// ../agent/answer.ts\nexport const reply = answer()\n",
 			'src/server/paths.h': '#define ANSWER "../agent/answer.ts"\n',
 			'src/agent/answer.ts': "import { save } from '../store/save.ts'\nexport function answer() {}\n",
 			'src/store/save.ts': 'export function save() {}\n',
@@ -143,4 +143,28 @@ test('an arrow that breaks a rule is left out with its reason, and the parts and
 			what,
 		)
 	}
+})
+
+test('an arrow may quote the call its verb is about beside the line that names the other part, and no other line', async () => {
+	const call = { ...IMPORT, text: 'export const reply = answer()' }
+	const port = { ...IMPORT, text: 'export const port = 80' }
+	const asks = { ...arrow, text: 'gets each reply from' }
+	const check = async (quotes: (typeof IMPORT)[]) =>
+		await checkLayout(repo, draft({ arrows: [{ ...asks, quotes }] }), { where: 'The layout', needsAbout: false })
+
+	const withCall = await check([IMPORT, call])
+	assert.ok(withCall.kind === 'ok')
+	assert.deepEqual(
+		withCall.layout.arrows.map((each) => [each.text, each.quotes.length]),
+		[['gets each reply from', 2]],
+	)
+
+	const unrelated = await check([IMPORT, port])
+	assert.ok(unrelated.kind === 'ok')
+	assert.equal(unrelated.layout.arrows.length, 0, 'a line that uses nothing the import brings in proves nothing')
+	assert.match(unrelated.leftOut.join(' '), /quote 2 neither names a folder or file of Chat engine nor uses a name/)
+
+	const callAlone = await check([call])
+	assert.ok(callAlone.kind === 'ok')
+	assert.equal(callAlone.layout.arrows.length, 0, 'a call alone does not say which part it reaches')
 })

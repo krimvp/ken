@@ -1,7 +1,8 @@
 // A level of the project's layout as ken's model names it: 2 to 6 parts, each a name, a one-line job and the paths it
-// holds, and at most 8 arrows between them. ken checks every path with git, and every arrow rests on quoted lines in a
-// file of the part it starts at that name a folder or file of the part it ends at, as an import line does, and are not
-// all comments. ken checks the quoted code. The model supplies the verb. The git id of each path tells ken which
+// holds, and at most 8 arrows between them. ken checks every path with git, and every arrow rests on quoted lines of
+// code in a file of the part it starts at. One of them names a folder or file of the part it ends at, as an import
+// line does, and any other uses a name that line brings in, so the model can quote the call its verb is about. ken
+// checks the quoted code. The model supplies the verb. The git id of each path tells ken which
 // parts changed since the model named them. An arrow is checked alone: one that fails is left out and the parts stand,
 // since no arrow is a guess and a reader with the parts and no arrow has more than a reader with nothing.
 import { type GitQuote, type VerifiedGitQuote, verifyGitQuote } from '../checks/index.ts'
@@ -152,6 +153,8 @@ export async function checkLayout(
 		}
 		if (arrow.quotes.length > mostQuotes) leave(`${field} has ${arrow.quotes.length} quotes. Keep it to ${mostQuotes}.`)
 		const quotes: VerifiedGitQuote[] = []
+		// The quotes of code that do not name the part the arrow ends at, each with how its problems call it.
+		const others: { which: string; text: string }[] = []
 		for (const [at, quote] of arrow.quotes.entries()) {
 			const verdict = await verifyGitQuote(repo, quote, signal)
 			const which = `${field}, quote ${at + 1}`
@@ -159,20 +162,34 @@ export async function checkLayout(
 				leave(`${which}: ${verdict.problem}`)
 				continue
 			}
-			const { path } = verdict.quote
+			const { path, text } = verdict.quote
 			if (from && (path === null || !from.paths.some((place) => under(path, place)))) {
 				leave(
 					`${which} is from ${path ?? 'a commit message'}, which is not in ${from.name}. Quote a file of the part the arrow starts at.`,
 				)
 			}
-			if (onlyComments(verdict.quote.text)) {
+			if (onlyComments(text)) {
 				leave(`${which} holds only comments. Quote a line of code that uses ${arrow.to}, such as an import line.`)
-			} else if (to && !namesPart(verdict.quote.text, to.paths)) {
-				leave(
-					`${which} names no folder or file of ${to.name} (${to.paths.map(segment).join(', ')}). Quote a line that does, such as an import line.`,
-				)
+			} else if (to && !namesPart(text, to.paths)) {
+				others.push({ which, text })
 			}
 			quotes.push(verdict.quote)
+		}
+		if (to) {
+			const naming = quotes.filter((quote) => !onlyComments(quote.text) && namesPart(quote.text, to.paths))
+			const brought = new Set(naming.flatMap((quote) => namesIn(quote.text)))
+			if (naming.length === 0 && others.length > 0) {
+				leave(
+					`${field} names no folder or file of ${to.name} (${to.paths.map(segment).join(', ')}) in any quote. Quote a line that does, such as an import line.`,
+				)
+			} else {
+				for (const { which, text } of others) {
+					if (namesIn(text).some((name) => brought.has(name))) continue
+					leave(
+						`${which} neither names a folder or file of ${to.name} nor uses a name the quote that does brings in. Quote the line where ${arrow.from} calls what it imports from ${to.name}, or leave this quote out.`,
+					)
+				}
+			}
 		}
 		if (own.length > 0) leftOut.push(...own)
 		else if (from && to) arrows.push({ from: from.name, to: to.name, text: arrow.text.trim(), quotes })
@@ -244,6 +261,18 @@ function namesPart(text: string, paths: string[]): boolean {
 		const name = segment(place).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 		return new RegExp(`(^|[^a-z0-9])${name}([^a-z0-9]|$)`, 'i').test(text)
 	})
+}
+
+// The names a quote holds that could be what one part brings in from another: its words of three letters or more,
+// without the words every import line has and the words of a file's ending. By plain text, with no parser.
+const NOT_BROUGHT = new Set(
+	'import from export const let var type typeof require include use using as default package func def class return await async new function public private static void this self index src lib mod crate super pkg internal main init test spec ts tsx js jsx mjs cjs py go rs java kt rb php cs cpp hpp json'.split(
+		' ',
+	),
+)
+
+function namesIn(text: string): string[] {
+	return (text.match(/[A-Za-z_$][\w$]{2,}/g) ?? []).filter((name) => !NOT_BROUGHT.has(name.toLowerCase()))
 }
 
 // By plain text, with no parser: a line whose trimmed start opens a comment in a common language. C's preprocessor
