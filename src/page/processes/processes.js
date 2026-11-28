@@ -155,7 +155,10 @@ function queuedHtml(job) {
 export function processesPageHtml({ procs, look, home, text, env }) {
 	if (procs.list === null)
 		return '<div class="k-procs-page"><p class="k-home-line" role="status">Reading the drawn processes.</p></div>'
-	const offers = procs.offers.length > 0 ? procs.offers : FIXED_OFFERS
+	// A process that is drawn is in the gallery, so it is not offered again.
+	const offers = (procs.offers.length > 0 ? procs.offers : FIXED_OFFERS).filter(
+		(text) => !procs.list.some((process) => process.name === text),
+	)
 	const run = env.running?.onHome?.kind === 'draw' ? env.running.onHome : null
 	const process = procs.list.find((each) => each.id === procs.at) ?? null
 	const draw = drawHtml(procs, offers, env.off)
