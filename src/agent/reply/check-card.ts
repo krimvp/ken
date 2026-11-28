@@ -66,7 +66,8 @@ export type CardContext = {
 	change: { range: Range; hunks: () => Promise<ChangedHunk[]> } | null
 }
 
-export type CardCheck = { kind: 'ok'; card: Card } | { kind: 'refused'; problems: string[] }
+// leftOut says why ken left an arrow out of a layout that passed without it.
+export type CardCheck = { kind: 'ok'; card: Card; leftOut?: string[] } | { kind: 'refused'; problems: string[] }
 
 export async function checkCard(
 	context: CardContext,
@@ -130,7 +131,7 @@ export async function checkCard(
 		case 'layout': {
 			const checked = await checkLayout(sources.repo, draft, { where, needsAbout: true }, signal)
 			if (checked.kind === 'refused') return checked
-			return { kind: 'ok', card: { kind: 'layout', layout: checked.layout } }
+			return { kind: 'ok', card: { kind: 'layout', layout: checked.layout }, leftOut: checked.leftOut }
 		}
 		case 'topic': {
 			if (draft.quotes.some((quote) => 'session' in quote || quote.path === null)) {

@@ -51,7 +51,7 @@ function firstPrompt(request: ChatRequest | undefined): string {
 	return JSON.stringify(request?.messages.filter((message) => message.role === 'user') ?? [])
 }
 
-test("a layout whose arrow quotes a line that does not name its target is sent back alone while the words and the claim stand; the fixed one, its quote read at the layout's commit, is kept, and the next question starts from its part names", async () => {
+test("a layout whose arrow quotes a line that does not name its target shows its parts without that arrow; sent again with the arrow fixed, its quote read at the layout's commit, it takes the first one's place, and the next question starts from its part names", async () => {
 	const claim = { text: 'The server listens on port 80.', label: 'inferred', quotes: [PORT] }
 	const first = await ask([
 		{ tool: 'ken__show', text: 'There are two parts.', args: { claims: [claim], layout: layout(PORT) } },
@@ -64,13 +64,16 @@ test("a layout whose arrow quotes a line that does not name its target is sent b
 			each.what,
 			/names no folder or file of Chat engine/.test(each.problems.join(' ')),
 		]),
-		[['The layout', true]],
+		[['An arrow of the layout', true]],
 	)
 	const reply = replyIn(first.events)
 	assert.ok(reply.items.some((item) => item.kind === 'words' && item.text.includes('There are two parts.')))
 	assert.deepEqual(
-		cardsIn(first.events).map((card) => card.kind),
-		['claim', 'layout'],
+		cardsIn(first.events).map((card) => [card.kind, card.kind === 'layout' ? card.layout.arrows.length : null]),
+		[
+			['claim', null],
+			['layout', 1],
+		],
 	)
 	assert.deepEqual(
 		reply.recorded.map((entry) => entry.kind),
@@ -82,6 +85,62 @@ test("a layout whose arrow quotes a line that does not name its target is sent b
 	for (const line of ['Server (src/server): serves the page', 'Chat engine (src/agent): answers questions']) {
 		assert.ok(prompt.includes(line), `the next question's first request names the part: ${line}`)
 	}
+})
+
+// The first open of a real project ended with nothing: one arrow sent the parts back, every drawing item then named a
+// part or a frame ken had not taken, and those spent all the reply may send back before the model could fix one quote.
+test('one arrow and one frame that fail leave the parts standing, and the items that only named them pass when sent again', async () => {
+	const partIn = (id: string, part: string, path: string, text: string) => ({
+		id,
+		kind: 'part',
+		part,
+		frame: 'proc',
+		quotes: [{ path, text }],
+	})
+	const things = [
+		partIn('server', 'Server', 'src/server/serve.ts', PORT.text),
+		partIn('engine', 'Chat engine', 'src/agent/answer.ts', 'export function answer() {}'),
+	]
+	const crossing = (n: number) => ({
+		id: `ask-${n}`,
+		kind: 'call',
+		from: 'server',
+		to: 'engine',
+		text: 'asks',
+		how: 'library',
+		from_quotes: [{ path: IMPORT.path, text: IMPORT.text }],
+	})
+	const proc = (text: string) => ({
+		id: 'proc',
+		kind: 'process',
+		name: 'ken',
+		line: 'Where the server runs.',
+		quotes: [{ path: 'src/server/serve.ts', text }],
+	})
+	const drawn = (frameQuote: string) => ({
+		runtime: { frames: [proc(frameQuote)], things, crossings: Array.from({ length: 16 }, (_, n) => crossing(n)) },
+	})
+	const { events } = await ask([
+		{ tool: 'ken__show', text: 'Two parts.', args: { layout: layout(PORT), views: drawn('export const port = 81') } },
+		{
+			tool: 'ken__show',
+			args: { layout: layout({ path: IMPORT.path, text: IMPORT.text }), views: drawn(PORT.text) },
+		},
+		{ text: '' },
+	])
+
+	const [stored] = replyIn(events).recorded
+	assert.ok(stored?.kind === 'layout', 'the record holds the level')
+	assert.deepEqual(
+		stored.parts.map((part) => part.name),
+		['Server', 'Chat engine'],
+	)
+	assert.equal(stored.arrows.length, 1)
+	assert.deepEqual(
+		stored.views?.runtime?.things.map((thing) => thing.id),
+		['server', 'engine'],
+	)
+	assert.equal(stored.views?.runtime?.crossings.length, 16)
 })
 
 test('a layout the model sends without saying what the level is comes back naming the field, and passes once it says it', async () => {

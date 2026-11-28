@@ -66,7 +66,7 @@ test('a C preprocessor line such as #define is code, so an arrow may quote it', 
 	assert.ok(checked.kind === 'ok', JSON.stringify(checked))
 })
 
-test('each broken rule refuses the layout and names the problem', async () => {
+test('each broken rule of the level or a part refuses the layout and names the problem', async () => {
 	const cases: [string, LayoutDraft, RegExp][] = [
 		[
 			'a path with no file',
@@ -94,42 +94,53 @@ test('each broken rule refuses the layout and names the problem', async () => {
 		],
 		['nine arrows', draft({ arrows: Array.from({ length: 9 }, () => arrow) }), /9 arrows\. Keep it to 8/],
 		['an about past its limit', draft({ about: 'x'.repeat(241) }), /about has 241 characters\. Keep it to 240/],
-		['an arrow to no part', draft({ arrows: [{ ...arrow, to: 'Nowhere' }] }), /ends at "Nowhere", which is no part/],
-		['an arrow to itself', draft({ arrows: [{ ...arrow, to: 'Server' }] }), /from a part to itself/],
-		['an arrow without a quote', draft({ arrows: [{ ...arrow, quotes: [] }] }), /has no quote/],
-		[
-			'a quote git does not have',
-			draft({ arrows: [{ ...arrow, quotes: [{ ...IMPORT, text: "import { ask } from '../agent/ask.ts'" }] }] }),
-			/quote 1:/,
-		],
-		[
-			'a quote outside the from part',
-			draft({ arrows: [{ ...arrow, from: 'Store', to: 'Chat engine' }] }),
-			/src\/server\/serve\.ts, which is not in Store/,
-		],
-		[
-			'a quote that does not name the to part',
-			draft({ arrows: [{ ...arrow, to: 'Store' }] }),
-			/names no folder or file of Store \(store\)/,
-		],
-		[
-			'a quote whose lines are all comments',
-			draft({
-				arrows: [{ ...arrow, quotes: [{ ...IMPORT, text: '// the answers come from\n// ../agent/answer.ts' }] }],
-			}),
-			/holds only comments/,
-		],
-		[
-			'a quote that holds the name only inside a longer word',
-			draft({
-				arrows: [{ ...arrow, to: 'Store', quotes: [{ ...IMPORT, text: 'export const restored = 1' }] }],
-			}),
-			/names no folder or file of Store/,
-		],
 	]
 	for (const [what, each, problem] of cases) {
 		const checked = await checkLayout(repo, each, { where: 'The layout', needsAbout: false })
 		assert.ok(checked.kind === 'refused', `${what} is refused`)
 		assert.match(checked.problems.join('\n'), problem, what)
+	}
+})
+
+test('an arrow that breaks a rule is left out with its reason, and the parts and the other arrows stand', async () => {
+	const cases: [string, LayoutDraft['arrows'][number], RegExp][] = [
+		['an arrow to no part', { ...arrow, to: 'Nowhere' }, /ends at "Nowhere", which is no part/],
+		['an arrow to itself', { ...arrow, to: 'Server' }, /from a part to itself/],
+		['an arrow without a quote', { ...arrow, quotes: [] }, /has no quote/],
+		[
+			'a quote git does not have',
+			{ ...arrow, quotes: [{ ...IMPORT, text: "import { ask } from '../agent/ask.ts'" }] },
+			/quote 1:/,
+		],
+		[
+			'a quote outside the from part',
+			{ ...arrow, from: 'Store', to: 'Chat engine' },
+			/src\/server\/serve\.ts, which is not in Store/,
+		],
+		['a quote that does not name the to part', { ...arrow, to: 'Store' }, /names no folder or file of Store \(store\)/],
+		[
+			'a quote whose lines are all comments',
+			{ ...arrow, quotes: [{ ...IMPORT, text: '// the answers come from\n// ../agent/answer.ts' }] },
+			/holds only comments/,
+		],
+		[
+			'a quote that holds the name only inside a longer word',
+			{ ...arrow, to: 'Store', quotes: [{ ...IMPORT, text: 'export const restored = 1' }] },
+			/names no folder or file of Store/,
+		],
+	]
+	for (const [what, broken, problem] of cases) {
+		const checked = await checkLayout(repo, draft({ arrows: [broken, arrow] }), {
+			where: 'The layout',
+			needsAbout: false,
+		})
+		assert.ok(checked.kind === 'ok', `${what} leaves the layout standing`)
+		assert.match(checked.leftOut.join('\n'), problem, what)
+		assert.equal(checked.layout.parts.length, 3, what)
+		assert.deepEqual(
+			checked.layout.arrows.map((each) => [each.from, each.to]),
+			[['Server', 'Chat engine']],
+			what,
+		)
 	}
 })

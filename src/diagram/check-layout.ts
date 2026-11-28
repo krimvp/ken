@@ -2,7 +2,8 @@
 // holds, and at most 8 arrows between them. ken checks every path with git, and every arrow rests on quoted lines in a
 // file of the part it starts at that name a folder or file of the part it ends at, as an import line does, and are not
 // all comments. ken checks the quoted code. The model supplies the verb. The git id of each path tells ken which
-// parts changed since the model named them.
+// parts changed since the model named them. An arrow is checked alone: one that fails is left out and the parts stand,
+// since no arrow is a guess and a reader with the parts and no arrow has more than a reader with nothing.
 import { type GitQuote, type VerifiedGitQuote, verifyGitQuote } from '../checks/index.ts'
 import { type CommitHash, KEN_FOLDER, type ObjectId, parsePath, type RepoPath, type Repository } from '../repo/index.ts'
 import { checkViews, type ViewsDraft, viewsDraft } from './views/check-views.ts'
@@ -57,10 +58,12 @@ export const LAYOUT_BOUNDS = {
 	flow: 60,
 } as const
 
-export type LayoutCheck = { kind: 'ok'; layout: Layout } | { kind: 'refused'; problems: string[] }
+// leftOut says why each arrow ken left out did not pass. The layout holds only the arrows that did.
+export type LayoutCheck = { kind: 'ok'; layout: Layout; leftOut: string[] } | { kind: 'refused'; problems: string[] }
 
-// Refuses with every problem it finds. where names the layout in each problem, such as "The layout". needsAbout is
-// true for a layout ken's model sends now, and false for one the record holds, which may be older than the rule.
+// Refuses with every problem of the level and its parts. where names the layout in each problem, such as "The
+// layout". needsAbout is true for a layout ken's model sends now, and false for one the record holds, which may be
+// older than the rule.
 export async function checkLayout(
 	repo: Repository,
 	draft: LayoutDraft,
@@ -133,42 +136,46 @@ export async function checkLayout(
 
 	const partNamed = (name: string) => parts.find((part) => sameName(part.name, name))
 	const arrows: PartArrow[] = []
+	const leftOut: string[] = []
 	for (const [index, arrow] of draft.arrows.entries()) {
+		const own: string[] = []
+		const leave = (problem: string) => own.push(`${where}: ${problem}`)
 		const field = `arrow ${index + 1} (${arrow.from} ${arrow.text} ${arrow.to})`
 		const from = partNamed(arrow.from)
 		const to = partNamed(arrow.to)
-		limit(field, 'text', arrow.text.trim(), LAYOUT_BOUNDS.text, say)
-		if (!from) say(`${field} starts at "${arrow.from}", which is no part.`)
-		if (!to) say(`${field} ends at "${arrow.to}", which is no part.`)
-		if (from && from === to) say(`${field} goes from a part to itself.`)
+		limit(field, 'text', arrow.text.trim(), LAYOUT_BOUNDS.text, leave)
+		if (!from) leave(`${field} starts at "${arrow.from}", which is no part.`)
+		if (!to) leave(`${field} ends at "${arrow.to}", which is no part.`)
+		if (from && from === to) leave(`${field} goes from a part to itself.`)
 		if (arrow.quotes.length === 0) {
-			say(`${field} has no quote. Quote the lines in ${arrow.from} that use ${arrow.to}, such as an import line.`)
+			leave(`${field} has no quote. Quote the lines in ${arrow.from} that use ${arrow.to}, such as an import line.`)
 		}
-		if (arrow.quotes.length > mostQuotes) say(`${field} has ${arrow.quotes.length} quotes. Keep it to ${mostQuotes}.`)
+		if (arrow.quotes.length > mostQuotes) leave(`${field} has ${arrow.quotes.length} quotes. Keep it to ${mostQuotes}.`)
 		const quotes: VerifiedGitQuote[] = []
 		for (const [at, quote] of arrow.quotes.entries()) {
 			const verdict = await verifyGitQuote(repo, quote, signal)
 			const which = `${field}, quote ${at + 1}`
 			if (verdict.kind !== 'verified') {
-				say(`${which}: ${verdict.problem}`)
+				leave(`${which}: ${verdict.problem}`)
 				continue
 			}
 			const { path } = verdict.quote
 			if (from && (path === null || !from.paths.some((place) => under(path, place)))) {
-				say(
+				leave(
 					`${which} is from ${path ?? 'a commit message'}, which is not in ${from.name}. Quote a file of the part the arrow starts at.`,
 				)
 			}
 			if (onlyComments(verdict.quote.text)) {
-				say(`${which} holds only comments. Quote a line of code that uses ${arrow.to}, such as an import line.`)
+				leave(`${which} holds only comments. Quote a line of code that uses ${arrow.to}, such as an import line.`)
 			} else if (to && !namesPart(verdict.quote.text, to.paths)) {
-				say(
+				leave(
 					`${which} names no folder or file of ${to.name} (${to.paths.map(segment).join(', ')}). Quote a line that does, such as an import line.`,
 				)
 			}
 			quotes.push(verdict.quote)
 		}
-		if (from && to) arrows.push({ from: from.name, to: to.name, text: arrow.text.trim(), quotes })
+		if (own.length > 0) leftOut.push(...own)
+		else if (from && to) arrows.push({ from: from.name, to: to.name, text: arrow.text.trim(), quotes })
 	}
 
 	// The record holds only checked items, so a stored layout with one item that no longer passes is refused whole.
@@ -182,6 +189,7 @@ export async function checkLayout(
 	const idOf = new Map(places.map((place, index) => [place, ids[index]]))
 	return {
 		kind: 'ok',
+		leftOut,
 		layout: {
 			kind: 'layout',
 			within: [...new Set(within)].sort(),
