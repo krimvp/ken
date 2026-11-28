@@ -104,6 +104,13 @@ function layerPickHtml(home, arch, processes) {
 	return ''
 }
 
+// A link in a sentence that starts a run of ken's model, with what it costs. With no run to start, the reason stands
+// alone: after a dead link the two read as one sentence.
+const runLink = (env, act, text, cost) =>
+	env.off
+		? `<span class="k-muted">${esc(env.off)}</span>`
+		: `<button class="k-link" data-act="${act}" data-key="${act}">${text}</button> <span class="k-muted">${cost}</span>`
+
 // One line under the canvas's top row for what the level is, when it is not the named parts of the commit checked out.
 function notesHtml(home, env, arch, stops) {
 	const { look } = home
@@ -114,7 +121,7 @@ function notesHtml(home, env, arch, stops) {
 	if (!look.named && look.boxes.length > 0 && !look.boxes.every((box) => box.files === 1)) {
 		const where = home.trail.length === 1 ? 'of this project' : 'in here'
 		const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
-		const name = `<button class="k-link" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>Ask ken to name them</button> <span class="k-muted">${env.off ? esc(env.off) : cost}</span>`
+		const name = runLink(env, 'run-name', 'Ask ken to name them', cost)
 		said.push(`These blocks are folders. ken's model has not named the parts ${where} yet. ${name}`)
 	}
 	const unexplained = (look.explained ?? 0) < look.boxes.length
@@ -146,10 +153,10 @@ function notesHtml(home, env, arch, stops) {
 		said.push(`${look.explained ?? 0} of ${look.boxes.length} parts explained.${halted}`)
 	} else if (look.named && look.at === look.head && home.content.kind === 'level' && unexplained && !env.running) {
 		const done = look.explained ?? 0
-		const button = `<button class="k-link" data-act="run-explain" data-key="run-explain"${env.off ? ' disabled' : ''}>${done === 0 ? 'Ask ken to explain these parts' : 'Ask ken to explain the rest'}</button>`
+		const asks = done === 0 ? 'Ask ken to explain these parts' : 'Ask ken to explain the rest'
 		const where =
 			done === 0 ? "ken's model has not explained these parts yet." : `${done} of ${look.boxes.length} parts explained.`
-		said.push(`${where} ${button} <span class="k-muted">${env.off ? esc(env.off) : RUN_COST}</span>`)
+		said.push(`${where} ${runLink(env, 'run-explain', asks, RUN_COST)}`)
 	}
 	if (arch.layer === 'changes' && look.change) {
 		const outside = look.change.outside ?? []
