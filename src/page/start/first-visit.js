@@ -90,7 +90,7 @@ function factsHtml(first, small) {
 const endedLine = (ended) =>
 	ended.outcome === 'stopped'
 		? ' You stopped the last run.'
-		: ` The last run named nothing${ended.error ? `: ${esc(ended.error)}` : '.'}`
+		: ` The last run named nothing${ended.error ? `: ${esc(ended.error.replace(/[.]$/, ''))}.` : '.'}`
 
 // What ken does next, by the state of the run that names the parts: one the reader pressed, or the job ken started by
 // itself when the project was first opened.
@@ -118,8 +118,14 @@ function nextHtml({ look, env, home }) {
 	}
 	const why = env.off ? esc(env.off) : `One run of ken's model, ${NAMING_TAKES}.`
 	const where = look.boxes.length > 0 ? ' Until then the Architecture page shows the folders.' : ''
-	const ended = home.ended?.kind === 'nothing' ? endedLine(home.ended) : ''
-	return `<div class="k-first-next"><p><b>ken's model has not named the main parts yet.</b>${ended}${where}</p><button class="k-btn" data-act="first-name" data-key="first-name"${env.off ? ' disabled' : ''}>Ask ken to name them</button><span class="k-muted">${why}</span></div>`
+	// The run ken started by itself on the first open ends as a job: one with a reason failed, one without was stopped.
+	const tried = env.jobs?.findLast((each) => each.key === NAMING_JOB && each.state.kind === 'failed')
+	const last =
+		home.ended?.kind === 'nothing'
+			? home.ended
+			: tried && { outcome: tried.reason ? 'failed' : 'stopped', error: tried.reason }
+	const ended = last ? endedLine(last) : ''
+	return `<div class="k-first-next"><p><b>ken's model has not named the main parts yet.</b>${ended}${where}</p><button class="k-btn" data-act="first-name" data-key="first-name"${env.off ? ' disabled' : ''}>${last ? 'Try again' : 'Ask ken to name them'}</button><span class="k-muted">${why}</span></div>`
 }
 
 // The main process: a drawn one as a route through its parts, or else the one ken's model named, offered to draw.

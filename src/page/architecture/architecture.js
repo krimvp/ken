@@ -12,7 +12,7 @@ import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
 import { DOING } from '../level/runs.js'
 import { icon, partIcon } from '../shell/icons.js'
-import { count, esc, pathList, prose, RUN_COST } from '../views/format.js'
+import { count, esc, NAMING_COST, pathList, prose, RUN_COST } from '../views/format.js'
 import { blockHtml } from './blocks.js'
 import { drawToolHtml } from './draw-tool.js'
 import { changeChoices, LAYER_NAMES, processStops } from './layers.js'
@@ -116,7 +116,8 @@ function notesHtml(home, env, arch, stops) {
 	}
 	if (!look.named && look.boxes.length > 0 && !look.boxes.every((box) => box.files === 1)) {
 		const where = home.trail.length === 1 ? 'of this project' : 'in here'
-		const name = `<button class="k-link" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>Ask ken to name them</button> <span class="k-muted">${env.off ? esc(env.off) : RUN_COST}</span>`
+		const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
+		const name = `<button class="k-link" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>Ask ken to name them</button> <span class="k-muted">${env.off ? esc(env.off) : cost}</span>`
 		said.push(`These blocks are folders. ken's model has not named the parts ${where} yet. ${name}`)
 	}
 	const unexplained = (look.explained ?? 0) < look.boxes.length
@@ -258,7 +259,12 @@ function treeSaidHtml(home, env) {
 	if (naming) {
 		return `<div class="k-tree-ask">${jobLineHtml(naming, 'naming its main parts', 'span')}<span class="k-muted">The parts show here when it is done.</span></div>`
 	}
-	return `<p class="k-tree-ask"><button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>Ask ken to name the main parts</button><span class="k-muted">${env.off ? esc(env.off) : RUN_COST}</span></p>`
+	const key = `parts:${home.look.within.join(',')}`
+	const tried = (env.jobs ?? []).findLast((job) => job.key === key && job.state.kind === 'failed' && job.reason)
+	const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
+	const button = `<button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>${tried ? 'Try again' : 'Ask ken to name the main parts'}</button>`
+	const failed = tried ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
+	return `<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : cost}</span></p>`
 }
 
 // view is { home, arch, env, brief, column, topViews }: the level and what is laid over it, the canvas's own state,

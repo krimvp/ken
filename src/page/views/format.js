@@ -65,6 +65,8 @@ export function day(date, now = new Date()) {
 // What a run of ken's model costs the reader, said the same way beside every button that starts one. Runs measured
 // on a real project took 39 to 92 seconds.
 export const RUN_COST = "One run of ken's model, a minute or two."
+// Naming the parts of the whole project reads the most, so it says so.
+export const NAMING_COST = "One run of ken's model, a few minutes."
 
 // A button that runs ken's model, with what that costs beside it.
 export function withCost(button, cost = RUN_COST) {
