@@ -111,6 +111,10 @@ function nextHtml({ look, env, home }) {
 		return `<div class="k-first-next is-running" role="status"><span class="k-spin" aria-hidden="true"></span><p>${reading} ${when} ken started this by itself, since you opened the project for the first time. You can use the pages meanwhile.</p>${stop}</div>`
 	}
 	if (env.model?.kind !== 'ok') {
+		// A setting that is given and does not work has its own reason, which "give ken a model" would hide.
+		if (env.model?.missing?.length === 0 && env.model.message) {
+			return `<div class="k-first-next"><p><b>ken cannot use the model you set.</b> ${esc(env.model.message)} Until it can, this is what plain code found in git.</p></div>`
+		}
 		const example = env.model?.example
 			? ` For example, start it with <code>${esc(env.model.example)} ken open</code>.`
 			: ''

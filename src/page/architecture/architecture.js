@@ -141,15 +141,10 @@ function notesHtml(home, env, arch, stops) {
 		// The count is of parts at this level; the quiet line in the bar counts all of ken's runs, as "runs left".
 		const done = look.explained ?? 0
 		const rest = look.boxes.length - done
-		const more =
-			queued.length === rest
-				? rest === 1
-					? 'the last one'
-					: `the other ${rest}`
-				: `${queued.length} of the other ${rest}`
-		said.push(
-			`${done} of ${look.boxes.length} parts explained. ken is explaining ${more} by itself. Open a part to have it explained first.${halted}`,
-		)
+		const others = done === 0 ? `the ${rest} parts` : `the other ${rest}`
+		const more = queued.length < rest ? `${queued.length} of ${others}` : rest === 1 ? 'the last one' : others
+		const so = done === 0 ? '' : `${done} of ${look.boxes.length} parts explained. `
+		said.push(`${so}ken is explaining ${more} by itself. Open a part to have it explained first.${halted}`)
 	} else if (current && halted) {
 		said.push(`${look.explained ?? 0} of ${look.boxes.length} parts explained.${halted}`)
 	} else if (look.named && look.at === look.head && home.content.kind === 'level' && unexplained && !env.running) {
