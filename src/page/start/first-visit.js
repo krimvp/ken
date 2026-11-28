@@ -78,7 +78,7 @@ function factsHtml(first, small) {
 	const lately =
 		activity.commits === 0
 			? `No commits in the last ${activity.days} days${activity.last ? `. The newest is from ${ago(activity.last)}` : ''}.`
-			: `${count(activity.commits, 'commit', 'commits')} in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
+			: `${count(activity.commits, 'commit or merge', 'commits and merges')} landed on the main branch in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
 	return `<dl class="k-first-facts">
 		<div><dt>Size</dt><dd>${count(size.files, 'file', 'files')}, ${count(size.lines, 'line', 'lines')}</dd></div>
 		${languagesHtml(first.languages, small ? 2 : SHOWN_LANGUAGES)}${entriesHtml(first.entries, small ? 2 : SHOWN_ENTRIES)}${deployed}
@@ -147,8 +147,11 @@ function processHtml({ look, concepts, briefOf, env, routeHtml }) {
 	if (drawing) {
 		return `<div class="k-first-flow"><p>The main process, as ken's model named it: <b>${prose(flow)}</b>.</p>${jobLineHtml(drawing, 'drawing it')}</div>`
 	}
-	const cost = env.off ? esc(env.off) : "One run of ken's model."
-	return `<p class="k-first-flow">The main process, as ken's model named it: <b>${prose(flow)}</b>. <button class="k-link" data-act="first-draw" data-key="first-draw"${env.off ? ' disabled' : ''}>Draw it</button> <span class="k-muted">${cost}</span></p>`
+	// With no run to start, the reason stands alone: after a dead "Draw it" the two read as one sentence.
+	const draw = env.off
+		? `<span class="k-muted">${esc(env.off)}</span>`
+		: `<button class="k-link" data-act="first-draw" data-key="first-draw">Draw it</button> <span class="k-muted">One run of ken's model.</span>`
+	return `<p class="k-first-flow">The main process, as ken's model named it: <b>${prose(flow)}</b>. ${draw}</p>`
 }
 
 // view is the Home's view, with first as GET /api/first-look sends it and env as the page's. mapHtml draws the parts

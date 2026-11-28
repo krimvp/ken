@@ -2,8 +2,9 @@
 // would have the reader look at, and offers the next two. Under it, one tile for each page says its count in a big
 // number over a small picture: the architecture filled as far as the reader knows each part, a few concepts worth a
 // few minutes, the drawn processes, the commits that landed, and the reader's own map. A tile's picture is pressed
-// like the page it stands for. What the project is leads on every visit: on a first one, and until ken's model names
-// the parts, in place of "Start here", and after that smaller, above it.
+// like the page it stands for. What the project is leads on a first visit, and until ken's model names the parts, in
+// place of "Start here". After that it is smaller and under "Start here": a reader who comes back wants the next
+// step first.
 import { partId } from '../brief/concept-id.js'
 import { dayText } from '../changes/timeline.js'
 import { live } from '../jobs/jobs.js'
@@ -276,7 +277,7 @@ export function startPageHtml(view) {
 	const lead =
 		!look.named || isFirst(look, view.reader)
 			? firstVisitHtml({ ...view, look }, drawn)
-			: `${firstVisitHtml({ ...view, look, small: true }, drawn)}${startHtml({ look, briefOf: view.briefOf })}`
+			: `${startHtml({ look, briefOf: view.briefOf })}${firstVisitHtml({ ...view, look, small: true }, drawn)}`
 	return `<div class="k-home">
 		${lead}
 		${architectureHtml(look)}
