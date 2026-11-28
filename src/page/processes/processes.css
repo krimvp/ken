@@ -279,7 +279,7 @@
 	overflow-wrap: normal;
 	hyphens: none;
 	-webkit-box-orient: vertical;
-	/* A step is one short sentence. At four lines, five of eight steps of a real process ended in "...". */
+	/* A step is one short sentence, so it shows whole. */
 	-webkit-line-clamp: 7;
 }
 

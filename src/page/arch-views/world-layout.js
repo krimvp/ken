@@ -79,8 +79,8 @@ export function worldLayout(world, parts) {
 
 	const rectOf = new Map(placed.map((each) => [each.id, each]))
 	const crossings = world.crossings.filter((c) => rectOf.has(c.outside))
-	// A line to a thing above or below the project meets the project over that thing's middle, so it runs straight. Left
-	// to share the project's side out, two such lines came closer together than a label is wide, and their labels met.
+	// A line to a thing above or below the project meets the project over that thing's middle, so it runs straight.
+	// Lines that share the project's side out come closer together than a label is wide, and their labels meet.
 	const asks = crossings.map((c) => {
 		const rect = rectOf.get(c.outside)
 		const across = rect.side === 'top' || rect.side === 'bottom'

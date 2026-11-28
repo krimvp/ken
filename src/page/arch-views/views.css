@@ -402,8 +402,8 @@
 	stroke-width: 5;
 }
 
-/* The other lines step back only where the process lights one. On a drawing it lights none of, such as "In its
-   world", stepping every line back left nothing to read. */
+/* The other lines step back only where the process lights one: on a drawing it lights none of, such as "In its
+   world", every line would step back and none could be read. */
 .k-canvas.layer-processes:has(.k-rt-line.is-lit) .k-rt-line:not(.is-lit, .is-tie) {
 	opacity: 0.3;
 }

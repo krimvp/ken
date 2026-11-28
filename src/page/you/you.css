@@ -99,7 +99,7 @@
 	text-align: left;
 }
 
-/* A part's name may take two lines: a name of four words was cut in the middle of its third. */
+/* A part's name of four words needs two lines. */
 .k .k-mind-node b {
 	display: -webkit-box;
 	overflow: hidden;
