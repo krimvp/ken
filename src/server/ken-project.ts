@@ -82,7 +82,7 @@ export async function openProject(options: {
 	let model: KenProject['model']
 	let notes: Chat | null = null
 	let chats: DeskChats = null
-	const parallel = parallelOf(options.env.KEN_PARALLEL)
+	const parallel = parallelOf(options.env.KEN_PARALLEL, config.kind === 'ok' ? config.config.baseUrl : null)
 	if (parallel === null) return { kind: 'refused', message: 'Set KEN_PARALLEL to a whole number from 1 to 16.' }
 	const withSnapshots = gitRepository(root, { alternate: store.objects })
 	const layout = { root, repo: withSnapshots, snapshots: store, record, map, seen }
@@ -140,11 +140,17 @@ export async function openProject(options: {
 	}
 }
 
-// KEN_PARALLEL is how many model runs go at once. The local endpoint answers one request at a time, so 1 unless set.
-function parallelOf(value: string | undefined): number | null {
-	if (value === undefined || value === '') return 1
+// KEN_PARALLEL is how many model runs go at once. Unset, it is 1 for an endpoint on this machine, which most often
+// answers one request at a time, and 3 for a hosted one, so the briefs of a project fill in a third of the time. The
+// queue lowers it when the endpoint refuses a request.
+function parallelOf(value: string | undefined, baseUrl: string | null): number | null {
+	if (value === undefined || value === '') return baseUrl === null || onThisMachine(baseUrl) ? 1 : 3
 	const n = Number(value)
 	return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null
+}
+
+function onThisMachine(baseUrl: string): boolean {
+	return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseUrl).hostname)
 }
 
 // The project's own name: the one its package.json gives it, else the name of its folder. ken's model reads the same
