@@ -7,7 +7,7 @@ const THEMES = ['light', 'dark']
 export function readerPrefs({ read, post, stored, store }) {
 	const system = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 	const prefs = {
-		text: 'pictures',
+		text: 'balanced',
 		theme: THEMES.find((each) => each === stored('ken-theme')) ?? system(),
 	}
 	const paint = () => {

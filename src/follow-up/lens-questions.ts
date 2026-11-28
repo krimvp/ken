@@ -460,15 +460,15 @@ export function answerQuestion(question: AnswerAbout): LensQuestion {
 
 // What every brief is told, whoever asks for it, so a part's brief and an answer read alike.
 const BRIEF_STYLE =
-	"Follow the reader's choice of pictures and words. Each point needs a short line, a drawing and a fuller explanation, so the reader can change how much they see. Use short, literal words and the names the code uses."
+	"Follow the reader's choice of pictures and words. Each point needs a short line, a drawing and a fuller explanation, so the reader can change how much they see. Use short, literal words. Mark the one concept a line is about in **bold**."
 
 const pointRule = (bounds: ExplainLevel['bounds']) =>
-	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that says it in full; long, two or three sentences; a drawing; and quotes.`
+	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that explains it: how it does that, or why; long, two or three sentences that go one level down; a drawing; and quotes. When long names three or more cases, steps or names of the same kind, write one sentence and then each on its own line, starting with "- ", never a row of clauses joined by semicolons.`
 
 function pointRules({ bounds, drawings }: Pick<ExplainLevel, 'bounds' | 'drawings'>): string[] {
 	const kinds = Object.entries(drawings).map(([kind, shows]) => `${kind} (${shows})`)
 	return [
-		'A point says only what its quoted lines show. Quote code where the work happens: the loop, the check, the table, or the function with its body. Not a comment, and not a signature alone: ken sends back a point that quotes only comments. Give each quote its path. Name a file or a function in more or long, never in line.',
+		'A point says only what its quoted lines show. Quote code where the work happens: the loop, the check, the table, or the function with its body. Not a comment, and not a signature alone: ken sends back a point that quotes only comments. Give each quote its path. Name a file or a function in long, and in more only when the point is about that one thing. Never in line.',
 		`drawing: pick the kind that shows the point: ${kinds.join('; ')}. Give count for steps and loop, lit for steps, and a label of at most ${bounds.label} characters when one word helps. Pick dot when no kind fits. Never change what a point says so that a drawing fits it.`,
 	]
 }

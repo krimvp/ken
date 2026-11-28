@@ -6,6 +6,9 @@
 const ZOOM = { least: 0.25, most: 2.5, step: 1.25 }
 // Room the camera leaves at the sides of a fitted level, and between it and what floats over the canvas.
 const ROOM = { side: 28, narrowSide: 14, clear: 12 }
+const EASE_MS = 260
+const EASING = 'cubic-bezier(0.2, 0.7, 0.2, 1)'
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const NARROW = 700
 // Under FAR a block has no room for the line of its job, and under TINY words on the canvas would be too small to
 // read, so a block keeps its name and its mark.
@@ -89,6 +92,20 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		apply()
 	}
 
+	// A move the page makes by itself, such as the fit when a brief opens beside the canvas, eases from where the
+	// drawing stood, given as from. A drag or the wheel follows the hand, so neither eases.
+	function ease(from) {
+		const world = canvas()?.querySelector('#arch-world')
+		const { x, y, z } = arch.cam
+		if (!world || still() || (from.x === x && from.y === y && from.z === z)) return
+		const at = (cam) => `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`
+		// A second move while the first still runs starts from where the drawing is now.
+		const running = world.getAnimations()
+		const start = running.length > 0 ? getComputedStyle(world).transform : at(from)
+		for (const each of running) each.cancel()
+		world.animate([{ transform: start }, { transform: at(arch.cam) }], { duration: EASE_MS, easing: EASING })
+	}
+
 	// Where the band clear of what floats over the canvas starts, which grows when a layer adds a row of its own.
 	const clearTop = () => (canvas() ? Math.round(band().top) : 0)
 
@@ -138,8 +155,9 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 	}
 
 	function zoomBy(steps) {
-		const room = view()
+		const [room, from] = [view(), arch.cam]
 		zoomAt(ZOOM.step ** steps, room.w / 2, room.h / 2)
+		ease(from)
 	}
 
 	function panBy(dx, dy) {
@@ -216,11 +234,12 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const scale = Math.max(vw / box.width, vh / box.height)
 		const px = vx + vw / 2 + (event.clientX - box.left - box.width / 2) * scale
 		const py = vy + vh / 2 + (event.clientY - box.top - box.height / 2) * scale
-		const room = view()
+		const [room, from] = [view(), arch.cam]
 		arch.cam = { ...arch.cam, x: room.w / 2 - px * arch.cam.z, y: room.h / 2 - py * arch.cam.z }
 		arch.moved = true
 		apply()
+		ease(from)
 	}
 
-	return { apply, fit, show, zoomBy, panBy, clearTop }
+	return { apply, fit, show, ease, zoomBy, panBy, clearTop }
 }

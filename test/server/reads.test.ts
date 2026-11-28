@@ -35,7 +35,7 @@ test("the reader's choice of how much text is kept in their own files, and ken t
 	const home = readerHome()
 	const model = await scriptedModel([{ text: 'Pictures first.' }, { text: 'More words.' }])
 	const server = await openKen(root, home, model.baseUrl)
-	assert.deepEqual(await json(server, '/api/prefs'), { text: 'pictures' }, 'ken starts a reader on pictures first')
+	assert.deepEqual(await json(server, '/api/prefs'), { text: 'balanced' }, 'ken starts a reader on pictures with words')
 	await ask(server, { question: 'What is this?' })
 
 	const refused = await call(server, '/api/prefs', { text: 'loud' })
@@ -45,7 +45,7 @@ test("the reader's choice of how much text is kept in their own files, and ken t
 	await server.close()
 
 	const told = model.requests.map((request) => String(request.messages.at(-1)?.content))
-	assert.match(told[0] ?? '', /How much text the reader chose: .*pictures first/)
+	assert.match(told[0] ?? '', /How much text the reader chose: .*pictures and words in balance/)
 	assert.match(told[1] ?? '', /How much text the reader chose: .*more words/)
 	const later = await openKen(root, home)
 	assert.deepEqual(await json(later, '/api/prefs'), { text: 'words' }, 'the choice outlives the server')

@@ -20,7 +20,18 @@ const EXPLORE = `How to explore:
 const REPLY = `How to reply:
 - When you know enough, stop reading and reply. A turn that calls a tool to read is your working, and the reader sees it folded. A turn that only writes, or writes and calls show, is your reply.
 - Reply in your own words. Lead with what the reader most needs, then stop: they will ask for more. Each question runs on its own: what you said earlier in this chat comes back as excerpts at the start of the question, and memory finds the rest. Build on it and do not repeat yourself.
-- Say when you are not sure, and what you did not read. Write plain text: a short list only for steps or a few parallel items, no headings and no tables. Write a commit id as its first 7 characters.`
+- Say when you are not sure, and what you did not read. Write no headings and no tables. Write a commit id as its first 7 characters.`
+
+// How every text ken's model writes for the reader is worded, whether a reply, a brief or the lines under a drawing.
+// The owner asked for it on 2026-11-28: straight language, one level at a time, the concept marked, a list where one
+// helps.
+const WRITING = `How to write:
+- Write straight. Use the literal word and an active verb, and name who does what. Put one idea in a sentence, in about twenty words at most, and three sentences at most in a paragraph.
+- Write no figure of speech. Nothing "travels" or "lives", and nothing is a "door": say it is sent, is kept, or is where a call comes in. Write no slang, no filler such as "basically" or "simply", no praise, and no recap of what you just said. Write no dash as a pause: make it two sentences.
+- Explain, do not only name. After you say what a thing does, say how or why in the next sentence, and join the two with the word that fits: because, so, then, but.
+- Stay at one level at a time. The project's level speaks of its parts and what passes between them. A part's level speaks of what the part does and the pieces inside it, by name. The code's level speaks of functions and lines. Start at the level the reader asked at. Go down one level at a time. When a reply covers more than one level, give each level a paragraph of its own that starts with the level in bold, as in "**The whole project.**", "**Inside the server.**" and "**In the code.**". Never put a function, a flag or a line of code into a sentence about the whole project.
+- Mark what the reader should take away. Put the one or two words that carry a sentence in **bold**: a part, a term, or the name of an idea, where it first matters. Never a whole sentence, and not every sentence. Put a name from the code in \`backticks\`. A name you give a part or a term carries no marks.
+- For three or more parallel things, or steps in order, write a short list: one per line, each starting with "- ". Write everything else as sentences.`
 
 const CARDS = `Cards:
 - A card is a claim with the exact lines it rests on, and the claim says only what those lines show. ken checks the lines against git and shows the card boxed, as checked. Your words are not checked, and the reader knows it.
@@ -40,7 +51,8 @@ const CHANGE = `A question about a change, such as a pull request, a branch, a m
 - A decision names the question it answers, the option the code took, why, how hard it is to undo, and whether the owner should look at it. The reason says why, not what. Quote the lines of a commit message, comment or session that say why in reason_quotes; when nothing says why, give the reason you worked out and send reason_quotes empty. Name a rejected option only when the code or the history shows it.
 - A risk is what could go wrong now the change is in, in one or two sentences: what happens, who hits it and when. Ask who relied on the old behaviour, what still does the old thing, what can now grow past a limit, and what no test covers. Settle a risk that starts with "if" by reading the code that decides it. Give each its weight: ${WEIGHT_RULE}. Leave out a risk that needs a rare case and costs little. ken holds the risks and asks you to look at them again before the reader sees them.`
 
-const BRIEF_RULES = `- The reader takes a brief in beside a picture, one short line at a time. Use short, literal words. Each thing to know is one idea, and it says only what its quoted lines show. Quote code where the work happens, not a comment and not a signature alone.
+const BRIEF_RULES = `- The reader takes a brief in beside a picture: a short line first, then the sentence that explains it, then a fuller telling when they want it. Each thing to know is one idea, and it says only what its quoted lines show. Quote code where the work happens, not a comment and not a signature alone.
+- A brief speaks at the level of the thing it is about. Its line and each point's line and more say what the thing does, in the words of that level. Only long goes one level down, to the function or the file where it happens.
 - Pick the drawing that shows the idea, and dot when none does. Never change what a thing to know says so that a drawing fits it.
 - Never write that the reader understands, knows or has learned something. Say what the code does.`
 
@@ -80,7 +92,9 @@ function memoryRules(tools: readonly MemoryTool[]): string {
 // What a question in the reader's words is told. memory is the memory tools it has, two in the terminal and four on
 // the server.
 export function systemPrompt(memory: readonly MemoryTool[]): string {
-	return [KEN, RECORD, EXPLORE, memoryRules(memory), REPLY, CARDS, CHANGE, BRIEF, DIAGRAMS, MAP, NOTES].join('\n\n')
+	return [KEN, RECORD, EXPLORE, memoryRules(memory), REPLY, WRITING, CARDS, CHANGE, BRIEF, DIAGRAMS, MAP, NOTES].join(
+		'\n\n',
+	)
 }
 
 // What a lens that ken wrote is told. The question holds what ken knows and the rules for what to send, so these
@@ -104,7 +118,7 @@ const LENS_RECORD = `The record and the map:
 - The question starts with the entries of ken's project record that match it, and with the reader's map of their topics. Use a saved note checked at HEAD for a short explanation. For proof, open the topic by id with memory_known for its exact quotes. When a note is stale, read the current files before describing them.
 - Excerpts of earlier answers, when the question has them, say what the reader was told. Use them to follow what the question refers to, and memory_known with chat and its number for more. Check the code again for current facts.`
 
-const LAYOUT_REPLY = `How to reply:\n- Call show with what the question asks for, then write the few sentences it asks for in plain words, with no list and no heading. Do not say what ken accepted or sent back.`
+const LAYOUT_REPLY = `How to reply:\n- Call show with what the question asks for, then write the few sentences it asks for, with no heading. Do not say what ken accepted or sent back.`
 
 // What a lens is told: a brief of parts, the answer to a question about one concept, the same asked in the reader's
 // own words, or the parts of a level and the drawings of where it runs. memory is the memory tools it has.
@@ -117,10 +131,9 @@ export function lensPrompt(kind: 'brief' | 'answer' | 'typed' | 'layout', memory
 					'list_files lists the files under a folder, and search reads files.',
 				)
 			: LENS_EXPLORE
-	if (kind === 'layout') return [LENS_KEN, explore, ...asks, LAYOUT_REPLY, LENS_QUOTES].join('\n\n')
-	if (kind === 'brief') return [LENS_KEN, explore, ...asks, LENS_BRIEF, LENS_QUOTES].join('\n\n')
+	if (kind === 'layout') return [LENS_KEN, explore, ...asks, LAYOUT_REPLY, WRITING, LENS_QUOTES].join('\n\n')
+	if (kind === 'brief') return [LENS_KEN, explore, ...asks, LENS_BRIEF, WRITING, LENS_QUOTES].join('\n\n')
 	const quotes = LENS_QUOTES.replace('from read_file or search output', 'from read_file, search or memory_known output')
-	return [LENS_KEN, explore, ...asks, LENS_RECORD, LENS_BRIEF, quotes, kind === 'typed' ? NOTES : LENS_NOTES].join(
-		'\n\n',
-	)
+	const notes = kind === 'typed' ? NOTES : LENS_NOTES
+	return [LENS_KEN, explore, ...asks, LENS_RECORD, LENS_BRIEF, WRITING, quotes, notes].join('\n\n')
 }

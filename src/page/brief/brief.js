@@ -13,7 +13,17 @@ import { partClass, partOfFile } from '../project/part-colours.js'
 import { placeParts } from '../project/parts-picture.js'
 import { icon, KIND_ICONS, levelMark } from '../shell/icons.js'
 import { readPlace, writePlace } from '../shell/place.js'
-import { codeLines, count, esc, lineSpan, prose, quoteBody, quoteSource, RUN_COST } from '../views/format.js'
+import {
+	codeLines,
+	count,
+	esc,
+	lineSpan,
+	prose,
+	proseBlocks,
+	quoteBody,
+	quoteSource,
+	RUN_COST,
+} from '../views/format.js'
 import { readConcept } from './concept-id.js'
 import { drawingHtml } from './drawings.js'
 import {
@@ -160,7 +170,7 @@ function pointHtml(point, i, ui) {
 		<div class="k-point-words">
 			<p class="k-point-line">${prose(point.line)}</p>
 			${point.more ? `<p class="k-point-more">${prose(point.more)}</p>` : ''}
-			${point.long ? `<p class="k-point-long">${prose(point.long)}</p>` : ''}
+			${point.long ? `<div class="k-point-long">${proseBlocks(point.long).join('')}</div>` : ''}
 			${ref}
 			${open ? `<div class="k-quotes">${quotesHtml(point.quotes)}</div>` : ''}
 		</div>

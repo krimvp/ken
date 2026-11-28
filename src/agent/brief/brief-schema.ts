@@ -34,8 +34,12 @@ export function briefSchema<Q extends JsonObject>(quote: Q) {
 					type: 'object',
 					properties: {
 						line: { type: 'string', description: `The idea as a whole sentence of at most ${lineWords} words` },
-						more: { type: 'string', description: 'One sentence that says it in full' },
-						long: { type: 'string', description: 'Two or three sentences, for a reader who wants words' },
+						more: { type: 'string', description: 'One sentence that explains it: how it does that, or why' },
+						long: {
+							type: 'string',
+							description:
+								'Two or three sentences one level down, for a reader who wants words. Three or more cases or steps go on lines of their own, each starting with "- "',
+						},
 						drawing: {
 							type: 'object',
 							properties: {

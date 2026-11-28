@@ -107,11 +107,16 @@ export function archActions(app) {
 		const brief = state.brief.id
 		// A camera the reader moved stays where they left it when a brief opens beside it or a layer adds a row over the
 		// canvas. One they did not move fits again, so nothing that floats on top covers a block.
-		const kept = arch.moved && arch.fitted?.startsWith(`${level}|`)
+		const sameDrawing = arch.fitted?.startsWith(`${level}|`) ?? false
+		const kept = arch.moved && sameDrawing
 		const refit = arch.fitted !== key && !kept
+		const from = arch.cam
 		if (refit) camera.fit()
 		if (drawer() > 0 && (arch.fitted !== key || arch.shownBrief !== brief)) camera.show(brief)
 		else if (drawn && !refit) camera.apply()
+		// The same drawing with a brief opened or closed beside it moves to its new place. Another drawing starts where
+		// it fits.
+		if (sameDrawing) camera.ease(from)
 		arch.fitted = key
 		arch.shownBrief = brief
 		if (switched) glide(page, before, arch.cam.z)
@@ -272,7 +277,11 @@ export function archActions(app) {
 			render()
 		},
 		'arch-zoom': (el) => camera.zoomBy(Number(el.dataset.by)),
-		'arch-fit': () => camera.fit(),
+		'arch-fit'() {
+			const from = arch.cam
+			camera.fit()
+			camera.ease(from)
+		},
 		'arch-draw'() {
 			arch.drawOpen = !arch.drawOpen
 			state.home.noteProblem = null

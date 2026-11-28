@@ -18,6 +18,7 @@ import {
 	list,
 	markHtml,
 	prose,
+	proseBlocks,
 	quoteRows,
 	RISK_MARKS,
 	short,
@@ -119,7 +120,7 @@ export function replyHtml(q, t, ui, { running, inThread, text = 'words' }) {
 	const rest = []
 	for (const [j, item] of q.reply.items.entries()) {
 		if (item.kind === 'words') {
-			const blocks = wordBlocks(item.text)
+			const blocks = proseBlocks(item.text)
 			if (lead.length === 0 && blocks.length > 0) lead.push(blocks.shift())
 			if (blocks.length > 0) rest.push({ blocks })
 			continue
@@ -218,48 +219,8 @@ export function stepCardsHtml(q, t, step, ui, shown = null) {
 	return step.cards.map(({ card, j }) => cardHtml(card, t, j, rows)).join('')
 }
 
-// The model writes plain text: paragraphs, now and then a list or a block of code. Each becomes its own element, and
-// everything in it is escaped.
 export function wordsHtml(text) {
-	return `<div class="words">${wordBlocks(text).join('')}</div>`
-}
-
-function wordBlocks(text) {
-	const blocks = []
-	const lines = text.trim().split('\n')
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i]
-		if (line.trim() === '') continue
-		if (line.trimStart().startsWith('```')) {
-			const code = []
-			for (i++; i < lines.length && !lines[i].trimStart().startsWith('```'); i++) code.push(lines[i])
-			blocks.push(`<pre class="code"><code>${esc(code.join('\n'))}</code></pre>`)
-			continue
-		}
-		const listed = line.match(/^\s*(?:[-*]|\d+\.)\s+/)
-		if (listed) {
-			const ordered = /\d/.test(listed[0])
-			const items = []
-			while (i < lines.length && /^\s*(?:[-*]|\d+\.)\s+/.test(lines[i])) {
-				items.push(`<li>${inline(lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/, ''))}</li>`)
-				i++
-			}
-			i--
-			blocks.push(`<${ordered ? 'ol' : 'ul'} class="words-list">${items.join('')}</${ordered ? 'ol' : 'ul'}>`)
-			continue
-		}
-		const paragraph = [line]
-		while (i + 1 < lines.length && lines[i + 1].trim() !== '' && !/^\s*(?:[-*]|\d+\.)\s+|^\s*```/.test(lines[i + 1])) {
-			paragraph.push(lines[++i])
-		}
-		blocks.push(`<p>${inline(paragraph.join(' ').replace(/^#+\s+/, ''))}</p>`)
-	}
-	return blocks
-}
-
-// `code` as code and **bold** as bold, after escaping.
-function inline(text) {
-	return prose(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+	return `<div class="words">${proseBlocks(text).join('')}</div>`
 }
 
 // One renderer per kind of card. The page names a kind it cannot show, so a missing renderer never hides a card.

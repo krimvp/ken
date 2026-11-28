@@ -7,9 +7,46 @@ export function esc(value) {
 	)
 }
 
-// The agent writes `code` in backticks, and the step sentences do too.
+// The agent writes `code` in backticks and the concept a sentence is about in **bold**, after escaping.
 export function prose(text) {
-	return esc(text).replace(/`([^`]+)`/g, '<code>$1</code>')
+	return esc(text)
+		.replace(/`([^`]+)`/g, '<code>$1</code>')
+		.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+}
+
+// The model writes plain text: paragraphs, now and then a list or a block of code. Each becomes its own element, and
+// everything in it is escaped.
+export function proseBlocks(text) {
+	const blocks = []
+	const lines = text.trim().split('\n')
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i]
+		if (line.trim() === '') continue
+		if (line.trimStart().startsWith('```')) {
+			const code = []
+			for (i++; i < lines.length && !lines[i].trimStart().startsWith('```'); i++) code.push(lines[i])
+			blocks.push(`<pre class="code"><code>${esc(code.join('\n'))}</code></pre>`)
+			continue
+		}
+		const listed = line.match(/^\s*(?:[-*]|\d+\.)\s+/)
+		if (listed) {
+			const ordered = /\d/.test(listed[0])
+			const items = []
+			while (i < lines.length && /^\s*(?:[-*]|\d+\.)\s+/.test(lines[i])) {
+				items.push(`<li>${prose(lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/, ''))}</li>`)
+				i++
+			}
+			i--
+			blocks.push(`<${ordered ? 'ol' : 'ul'} class="words-list">${items.join('')}</${ordered ? 'ol' : 'ul'}>`)
+			continue
+		}
+		const paragraph = [line]
+		while (i + 1 < lines.length && lines[i + 1].trim() !== '' && !/^\s*(?:[-*]|\d+\.)\s+|^\s*```/.test(lines[i + 1])) {
+			paragraph.push(lines[++i])
+		}
+		blocks.push(`<p>${prose(paragraph.join(' ').replace(/^#+\s+/, ''))}</p>`)
+	}
+	return blocks
 }
 
 export function short(hash) {
