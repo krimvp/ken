@@ -7,11 +7,15 @@ export function esc(value) {
 	)
 }
 
-// The agent writes `code` in backticks and the concept a sentence is about in **bold**, after escaping.
+// The agent writes `code` in backticks and the concept a sentence is about in **bold**, after escaping. Code is cut
+// out first, so two stars inside it, as in a glob, never open a bold that closes in the next piece of code.
 export function prose(text) {
 	return esc(text)
-		.replace(/`([^`]+)`/g, '<code>$1</code>')
-		.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+		.split(/(`[^`]+`)/)
+		.map((piece, at) =>
+			at % 2 === 1 ? `<code>${piece.slice(1, -1)}</code>` : piece.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>'),
+		)
+		.join('')
 }
 
 // The model writes plain text: paragraphs, now and then a list or a block of code. Each becomes its own element, and

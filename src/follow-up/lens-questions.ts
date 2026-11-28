@@ -463,7 +463,7 @@ const BRIEF_STYLE =
 	"Follow the reader's choice of pictures and words. Each point needs a short line, a drawing and a fuller explanation, so the reader can change how much they see. Use short, literal words. Mark the one concept a line is about in **bold**."
 
 const pointRule = (bounds: ExplainLevel['bounds']) =>
-	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that explains it: how it does that, or why; long, two or three sentences that go one level down; a drawing; and quotes. When long names three or more cases, steps or names of the same kind, write one sentence and then each on its own line, starting with "- ", never a row of clauses joined by semicolons.`
+	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that explains it: how it does that, or why; long, two or three sentences that go one level down; a drawing; and quotes. When long names three or more cases or names of the same kind, write one sentence and then each on its own line, starting with "- ", never a row of clauses joined by semicolons. Number the lines when they are steps in order.`
 
 function pointRules({ bounds, drawings }: Pick<ExplainLevel, 'bounds' | 'drawings'>): string[] {
 	const kinds = Object.entries(drawings).map(([kind, shows]) => `${kind} (${shows})`)
