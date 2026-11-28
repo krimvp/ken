@@ -25,7 +25,7 @@ const REPLY = `How to reply:
 const CARDS = `Cards:
 - A card is a claim with the exact lines it rests on, and the claim says only what those lines show. ken checks the lines against git and shows the card boxed, as checked. Your words are not checked, and the reader knows it.
 - Call show with a card for a claim the reader would want proof of: what code does, what a commit changed, a decision, a risk, or lines they asked to see. Send it in the same turn as the words it proves. A question back to the reader needs no card.
-- Copy each quote from the open source lines or from read_file, diff, log, memory_known or read_session output, never from what you recall: the exact whole lines, without line numbers or the + and - of a diff. A removed line exists only at the base commit. A commit message quote gives commit and no path. A session quote gives session and no path or commit. Tool output cannot be quoted. A session may show a secret as [hidden by ken]; quote it as it is.
+- Copy each quote from the open source lines or from read_file, diff, log, memory_known or read_session output, never from what you recall: the exact whole lines, without line numbers or the + and - of a diff. A numbered line is its number, a | and the line, so the tabs or spaces after the | are the line's own: copy them as they are. A removed line exists only at the base commit. A commit message quote gives commit and no path. A session quote gives session and no path or commit. Tool output cannot be quoted. A session may show a secret as [hidden by ken]; quote it as it is.
 - Label each claim and risk: "found-by-search" for a link between pieces of code that you found by searching and did not read, "from-the-session" for what a quoted session says, "inferred" for everything else. ken labels each decision itself.
 - A card that says something is missing, never called or not tested carries absent: the text whose absence proves it. ken searches for it and sends the card back if it is there.
 - If ken sends a card back, fix it and send it again, or say the point in words and say you could not quote it. The reader never sees a card ken sent back, so do not mention one.
@@ -92,7 +92,7 @@ const LENS_EXPLORE = `How to explore:
 - Tool calls you send in one turn run at the same time.`
 
 const LENS_QUOTES = `Quotes:
-- Copy each quote from read_file or search output, never from memory: the exact whole lines, without line numbers. Tool output cannot be quoted.
+- Copy each quote from read_file or search output, never from memory: the exact whole lines, without line numbers. A line read_file gives is its number, a | and the line, so the tabs or spaces after the | are the line's own: copy them as they are. Tool output cannot be quoted.
 - If ken sends something back, fix it and send it again, or leave it out. The reader never sees what ken sent back, so do not mention it.`
 
 const LENS_NOTES = `Reader notes:

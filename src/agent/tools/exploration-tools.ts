@@ -62,7 +62,7 @@ export function explorationTools(
 		},
 		{
 			name: 'read_file',
-			description: `Read a file at a commit. Each line comes with its number. Quote lines exactly as they appear here, without the numbers. Gives at most ${MAX_READ_LINES} lines per call, so use start and end for the rest.`,
+			description: `Read a file at a commit. Each line comes as its number, a | and then the line as the file has it. Quote what follows the |, with the same tabs or spaces at its start. Gives at most ${MAX_READ_LINES} lines per call, so use start and end for the rest.`,
 			parameters: {
 				type: 'object',
 				properties: {
@@ -98,7 +98,7 @@ export function explorationTools(
 				if (budget) budget.used += end - start + 1
 				const numbered = lines
 					.slice(start - 1, end)
-					.map((line, index) => `${String(start + index).padStart(6)}\t${line}`)
+					.map((line, index) => `${String(start + index).padStart(6)}|${line}`)
 				const more =
 					budget && budget.used >= budget.most
 						? `\nThat was the last of the ${budget.most} lines this question may read.`
@@ -189,7 +189,7 @@ export function explorationTools(
 					const message = messages[index]
 					const lines = message?.kind === 'ok' ? message.text.split('\n') : []
 					if (lines.length < 2) return rows.join('\n')
-					const numbered = lines.slice(0, MAX_MESSAGE_LINES).map((line, at) => `${String(at + 1).padStart(6)}\t${line}`)
+					const numbered = lines.slice(0, MAX_MESSAGE_LINES).map((line, at) => `${String(at + 1).padStart(6)}|${line}`)
 					const text = numbered.join('\n')
 					if (text.length > budget) {
 						unread += 1
@@ -234,7 +234,7 @@ export function explorationTools(
 				if (blamed.kind === 'too-large') return refuse('The blame is too large. Ask for fewer lines.')
 				const rows = blamed.lines.map(
 					(line) =>
-						`${String(line.line).padStart(6)} ${short(line.commit)} ${line.date.slice(0, 10)} ${line.author}\t${line.text}`,
+						`${String(line.line).padStart(6)} ${short(line.commit)} ${line.date.slice(0, 10)} ${line.author}|${line.text}`,
 				)
 				return reply(`${target.path} at ${short(target.commit)}, lines ${start}-${end}:\n${rows.join('\n')}`)
 			},
