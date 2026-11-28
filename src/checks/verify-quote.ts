@@ -72,7 +72,9 @@ function explainQuote(check: Exclude<QuoteCheck, { kind: 'verified' }>, quote: G
 	const at = message ? `the message of commit ${quote.commit}` : `${quote.path} at ${quote.commit}`
 	switch (check.kind) {
 		case 'not-found': {
-			const numbered = /^\s*[+-]?\s*\d+\t/m.test(quote.text) ? ' Leave out the line numbers and the + or - signs.' : ''
+			const numbered = /^\s*[+-]?\s*\d+[\t|]/m.test(quote.text)
+				? ' Leave out the line numbers and the + or - signs.'
+				: ''
 			if (check.closest.length === 0 && message) {
 				return `The quoted lines are not in ${at}, and no line of the message matches the first of them. Copy whole lines of the message as log shows them. To quote a file, give its path.${numbered}`
 			}

@@ -9,7 +9,7 @@ const { root } = buildRepository([
 		message: 'feat: start',
 		files: {
 			'src/server/serve.ts':
-				"import { answer } from '../agent/answer.ts'\nexport const port = 80\nexport const restored = 1\n// the answers come from\n// ../agent/answer.ts\nexport const reply = answer()\n",
+				"import { answer } from '../agent/answer.ts'\nexport const port = 80\nexport const restored = 1\n// the answers come from\n// ../agent/answer.ts\nexport const reply = answer()\nexport const late = 2 // answer comes later\n",
 			'src/server/paths.h': '#define ANSWER "../agent/answer.ts"\n',
 			'src/agent/answer.ts': "import { save } from '../store/save.ts'\nexport function answer() {}\n",
 			'src/store/save.ts': 'export function save() {}\n',
@@ -163,6 +163,11 @@ test('an arrow may quote the call its verb is about beside the line that names t
 	assert.ok(unrelated.kind === 'ok')
 	assert.equal(unrelated.layout.arrows.length, 0, 'a line that uses nothing the import brings in proves nothing')
 	assert.match(unrelated.leftOut.join(' '), /quote 2 neither names a folder or file of Chat engine nor uses a name/)
+
+	// The import's path goes through the folder agent and its file is answer.ts: neither word in a line makes it a call.
+	const inComment = await check([IMPORT, { ...IMPORT, text: 'export const late = 2 // answer comes later' }])
+	assert.ok(inComment.kind === 'ok')
+	assert.equal(inComment.layout.arrows.length, 0, 'a word in a comment is not a use')
 
 	const callAlone = await check([call])
 	assert.ok(callAlone.kind === 'ok')

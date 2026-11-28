@@ -129,7 +129,9 @@ test('one arrow and one frame that fail leave the parts standing, and the items 
 		{ text: '' },
 	])
 
-	const [stored] = replyIn(events).recorded
+	const { recorded } = replyIn(events)
+	assert.equal(recorded.length, 1, 'the record holds the level once')
+	const [stored] = recorded
 	assert.ok(stored?.kind === 'layout', 'the record holds the level')
 	assert.deepEqual(
 		stored.parts.map((part) => part.name),
@@ -141,6 +143,22 @@ test('one arrow and one frame that fail leave the parts standing, and the items 
 		['server', 'engine'],
 	)
 	assert.equal(stored.views?.runtime?.crossings.length, 16)
+})
+
+test('a layout sent a second time unchanged stays in the reply and the record', async () => {
+	const { events } = await ask([
+		{ tool: 'ken__show', text: 'Two parts.', args: { layout: layout(IMPORT) } },
+		{ tool: 'ken__show', args: { layout: layout(IMPORT) } },
+		{ text: '' },
+	])
+	assert.deepEqual(
+		cardsIn(events).map((card) => card.kind),
+		['layout'],
+	)
+	assert.deepEqual(
+		replyIn(events).recorded.map((entry) => entry.kind),
+		['layout'],
+	)
 })
 
 test('a layout the model sends without saying what the level is comes back naming the field, and passes once it says it', async () => {

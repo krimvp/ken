@@ -154,7 +154,7 @@ export async function checkLayout(
 		if (arrow.quotes.length > mostQuotes) leave(`${field} has ${arrow.quotes.length} quotes. Keep it to ${mostQuotes}.`)
 		const quotes: VerifiedGitQuote[] = []
 		// The quotes of code that do not name the part the arrow ends at, each with how its problems call it.
-		const others: { which: string; text: string }[] = []
+		const others: { which: string; text: string; path: string | null }[] = []
 		for (const [at, quote] of arrow.quotes.entries()) {
 			const verdict = await verifyGitQuote(repo, quote, signal)
 			const which = `${field}, quote ${at + 1}`
@@ -171,7 +171,7 @@ export async function checkLayout(
 			if (onlyComments(text)) {
 				leave(`${which} holds only comments. Quote a line of code that uses ${arrow.to}, such as an import line.`)
 			} else if (to && !namesPart(text, to.paths)) {
-				others.push({ which, text })
+				others.push({ which, text, path })
 			}
 			quotes.push(verdict.quote)
 		}
@@ -183,10 +183,11 @@ export async function checkLayout(
 					`${field} names no folder or file of ${to.name} (${to.paths.map(segment).join(', ')}) in any quote. Quote a line that does, such as an import line.`,
 				)
 			} else {
-				for (const { which, text } of others) {
-					if (namesIn(text).some((name) => brought.has(name))) continue
+				for (const { which, text, path } of others) {
+					const beside = naming.some((quote) => quote.path === path)
+					if (beside && namesIn(text).some((name) => brought.has(name))) continue
 					leave(
-						`${which} neither names a folder or file of ${to.name} nor uses a name the quote that does brings in. Quote the line where ${arrow.from} calls what it imports from ${to.name}, or leave this quote out.`,
+						`${which} neither names a folder or file of ${to.name} nor uses a name the quote that does brings in. Quote the line where ${arrow.from} calls what it imports from ${to.name}, in the file that imports it, or leave this quote out.`,
 					)
 				}
 			}
@@ -263,8 +264,10 @@ function namesPart(text: string, paths: string[]): boolean {
 	})
 }
 
-// The names a quote holds that could be what one part brings in from another: its words of three letters or more,
-// without the words every import line has and the words of a file's ending. By plain text, with no parser.
+// The names a quote holds that could be what one part brings in from another: its words of three letters or more
+// outside comments, without the words every import line has. Of a quoted path only the last segment counts, as a Go
+// package is called by it, so a folder on the way there is no name. By plain text, with no parser.
+// shortcut: every word of an import that spans lines counts as brought, upgrade when a wrong verb gets through.
 const NOT_BROUGHT = new Set(
 	'import from export const let var type typeof require include use using as default package func def class return await async new function public private static void this self index src lib mod crate super pkg internal main init test spec ts tsx js jsx mjs cjs py go rs java kt rb php cs cpp hpp json'.split(
 		' ',
@@ -272,7 +275,13 @@ const NOT_BROUGHT = new Set(
 )
 
 function namesIn(text: string): string[] {
-	return (text.match(/[A-Za-z_$][\w$]{2,}/g) ?? []).filter((name) => !NOT_BROUGHT.has(name.toLowerCase()))
+	const code = text
+		.split('\n')
+		.filter((line) => !onlyComments(line))
+		.map((line) => line.replace(/\s(\/\/|#)\s.*$/, ''))
+		.join('\n')
+		.replace(/(["'`])((?:(?!\1).)*)\1/g, (_, __, inside: string) => ` ${segment(inside)} `)
+	return (code.match(/[A-Za-z_$][\w$]{2,}/g) ?? []).filter((name) => !NOT_BROUGHT.has(name.toLowerCase()))
 }
 
 // By plain text, with no parser: a line whose trimmed start opens a comment in a common language. C's preprocessor

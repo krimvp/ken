@@ -140,17 +140,24 @@ export async function openProject(options: {
 	}
 }
 
-// KEN_PARALLEL is how many model runs go at once. Unset, it is 1 for an endpoint on this machine, which most often
-// answers one request at a time, and 3 for a hosted one, so the briefs of a project fill in a third of the time. The
-// queue lowers it when the endpoint refuses a request.
+// KEN_PARALLEL is how many model runs go at once. Unset, it is 3 for a hosted endpoint, so the briefs of a project
+// fill in sooner, and 1 for any other: a server on this machine or this network most often answers one request at a
+// time, and queues the rest without refusing them. The queue lowers the number when an endpoint does refuse.
 function parallelOf(value: string | undefined, baseUrl: string | null): number | null {
-	if (value === undefined || value === '') return baseUrl === null || onThisMachine(baseUrl) ? 1 : 3
+	if (value === undefined || value === '') return baseUrl !== null && hosted(baseUrl) ? 3 : 1
 	const n = Number(value)
 	return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null
 }
 
-function onThisMachine(baseUrl: string): boolean {
-	return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseUrl).hostname)
+// A public name such as api.example.com: not an address, not a bare name such as localhost or a compose service, and
+// not a name a home or office network gives.
+function hosted(baseUrl: string): boolean {
+	const host = new URL(baseUrl).hostname
+	return (
+		/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) &&
+		/[a-z]/i.test(host.split('.').at(-1) ?? '') &&
+		!/\.(local|internal|lan|home|test)$/i.test(host)
+	)
 }
 
 // The project's own name: the one its package.json gives it, else the name of its folder. ken's model reads the same

@@ -283,8 +283,15 @@ export function showTool(
 				if (card.kind === 'layout' && current.view?.within.join('\n') === card.layout.within.join('\n')) {
 					card.layout.asked = current.view.text
 				}
+				const id = cardId(card, brief ? step : null)
+				if (current.shown.has(id)) {
+					lines.push(`${where} was shown already.`)
+					continue
+				}
+				current.shown.add(id)
 				if (card.kind === 'layout') {
-					// The level sent again, most often with an arrow fixed, takes the place of the one this reply showed before.
+					// The level sent again, most often with an arrow fixed, takes the place of the one this reply showed before. The
+					// same level sent again unchanged never gets here, so it keeps its card.
 					const earlier = (item: Item) =>
 						item.kind === 'card' &&
 						item.card.kind === 'layout' &&
@@ -301,12 +308,6 @@ export function showTool(
 						...leftOut.map((problem) => `- ${problem}`),
 					)
 				}
-				const id = cardId(card, brief ? step : null)
-				if (current.shown.has(id)) {
-					lines.push(`${where} was shown already.`)
-					continue
-				}
-				current.shown.add(id)
 				if (card.kind === 'topic') known.push(card.topic.name)
 				passed[at] = card
 			}
