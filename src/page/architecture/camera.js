@@ -3,6 +3,8 @@
 // it on a press. When a brief opens beside the canvas, the camera fits the level into the room that is left. A block
 // the keyboard moves to is brought into view. The camera is { x, y, z }: a point of the canvas's own units shows at
 // x + z times it.
+import { fitWords } from '../shell/fit-words.js'
+
 const ZOOM = { least: 0.25, most: 2.5, step: 1.25 }
 // Room the camera leaves at the sides of a fitted level, and between it and what floats over the canvas.
 const ROOM = { side: 28, narrowSide: 14, clear: 12 }
@@ -51,8 +53,11 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const { x, y, z } = arch.cam
 		world.style.transform = `translate(${x}px, ${y}px) scale(${z})`
 		world.style.setProperty('--inv', String(1 / z))
+		const was = [el.classList.contains('is-far'), el.classList.contains('is-tiny')]
 		el.classList.toggle('is-far', z < FAR)
 		el.classList.toggle('is-tiny', z < TINY)
+		// A name is larger against its block when zoomed far out, so how many of its words fit changes there.
+		if (was[0] !== z < FAR || was[1] !== z < TINY) fitWords(el)
 		const label = el.querySelector('#arch-zoom')
 		if (label) label.textContent = `${Math.round(z * 100)}%`
 		const seen = el.querySelector('#arch-mm-view')

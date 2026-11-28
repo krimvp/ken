@@ -319,12 +319,15 @@
 	display: flex;
 	align-items: center;
 	gap: 7px;
+	/* The layout gives the label the width of its name at full size. Zoomed out the name is larger, so it takes the
+	   room it needs, up to the frame's own width. */
+	min-width: max-content;
 	max-width: calc(100% - 24px);
-	height: 32px;
+	min-height: 32px;
 	padding: 0 8px;
 	border-radius: 9px;
 	color: var(--k-ink);
-	font-size: 19.5px;
+	font-size: min(max(19.5px, calc(12px * var(--inv))), 28px);
 	font-weight: 700;
 	white-space: nowrap;
 	cursor: pointer;
@@ -522,10 +525,12 @@
 	height: 20px;
 }
 
+/* Zoomed out, a name keeps a size a reader can read, as on the drawing of the parts. The drawing of where a project
+   runs is wide, so it opens under half its size, and a name of 22 pixels was 9 on the screen. */
 .k-rt-name {
 	display: -webkit-box;
 	overflow: hidden;
-	font-size: 22px;
+	font-size: min(max(22px, calc(12.5px * var(--inv))), 30px);
 	font-weight: 750;
 	line-height: 1.15;
 	-webkit-box-orient: vertical;
@@ -567,9 +572,31 @@
 	display: none;
 }
 
+/* Zoomed far out, a block is its name: its icon, its mark and the way inside give their room to it, and a name of
+   four words takes three lines. */
+.is-tiny .k-rt-part :is(.k-blk-icon, .k-rt-foot, .k-rt-runs, .k-blk-in),
+.is-tiny :is(.k-rt-eyebrow, .k-rt-store-kind) {
+	display: none;
+}
+
+.is-tiny .k-rt-part .k-rt-face {
+	padding: 7px 10px;
+}
+
+.is-tiny .k-rt-name {
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
 .k-rt-part:is(.is-second, .is-solo) .k-rt-name {
+	font-size: min(max(22px, calc(12.5px * var(--inv))), 25px);
 	-webkit-line-clamp: 1;
 	line-clamp: 1;
+}
+
+.is-tiny .k-rt-part:is(.is-second, .is-solo) .k-rt-name {
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
 }
 
 .is-second .k-blk-icon {
@@ -604,6 +631,11 @@
 
 .k-rt-part:has(.k-blk-in) .k-rt-head {
 	padding-right: 40px;
+}
+
+/* Zoomed far out the way inside is not shown, so the name has its room. */
+.is-tiny .k-rt-part:has(.k-blk-in) .k-rt-head {
+	padding-right: 4px;
 }
 .k-rt-foot .k-rt-words {
 	overflow: hidden;
@@ -699,7 +731,7 @@
 }
 
 .k-rt-store-name {
-	font-size: 21px;
+	font-size: min(max(21px, calc(13px * var(--inv))), 27px);
 	font-weight: 750;
 	line-height: 1.15;
 }
@@ -866,7 +898,7 @@
 }
 
 .k-rt-out-name {
-	font-size: 21px;
+	font-size: min(max(21px, calc(13.5px * var(--inv))), 30px);
 	font-weight: 750;
 	line-height: 1.15;
 }
