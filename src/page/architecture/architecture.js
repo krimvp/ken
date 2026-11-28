@@ -7,7 +7,7 @@ import { readingHtml } from '../arch-views/reading.js'
 import { keyHtml, switchCardHtml, VIEW_NAMES, viewDrawing, viewOn, viewsOffered } from '../arch-views/switch.js'
 import { arrowId, partId, processId } from '../brief/concept-id.js'
 import { folderTreeHtml } from '../folder-tree/folder-tree.js'
-import { canStartAgain, jobLineHtml, latest, live } from '../jobs/jobs.js'
+import { canStartAgain, jobLineHtml, latest, live, madeNothing, STOPPED } from '../jobs/jobs.js'
 import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
 import { DOING } from '../level/runs.js'
@@ -103,9 +103,6 @@ function layerPickHtml(home, arch, processes) {
 	}
 	return ''
 }
-
-// What the server says of a job the reader stopped.
-const STOPPED = 'You stopped it.'
 
 // One line under the canvas's top row for what the level is, when it is not the named parts of the commit checked out.
 function notesHtml(home, env, arch, stops) {
@@ -255,7 +252,7 @@ function treeSaidHtml(home, env) {
 		return `<div class="k-tree-ask">${jobLineHtml(naming, 'naming its main parts', 'span')}<span class="k-muted">The parts show here when it is done.</span></div>`
 	}
 	const key = `parts:${home.look.within.join(',')}`
-	const tried = (env.jobs ?? []).findLast((job) => job.key === key && job.state.kind === 'failed' && job.reason)
+	const tried = (env.jobs ?? []).findLast((job) => job.key === key && madeNothing(job))
 	const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
 	const button = `<button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>${tried ? 'Try again' : 'Ask ken to name the main parts'}</button>`
 	const failed = tried ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''

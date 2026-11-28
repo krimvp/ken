@@ -3,7 +3,7 @@
 // on the project, its parts and the main process, in the same place. For a reader who has been here before it is
 // smaller: the quote shorter, fewer facts, and the model's line with the main process in place of the parts.
 import { partId } from '../brief/concept-id.js'
-import { jobLineHtml, live } from '../jobs/jobs.js'
+import { jobLineHtml, live, madeNothing } from '../jobs/jobs.js'
 import { partClass } from '../project/part-colours.js'
 import { icon } from '../shell/icons.js'
 import { count, esc, prose } from '../views/format.js'
@@ -122,12 +122,12 @@ function nextHtml({ look, env, home }) {
 	}
 	const why = env.off ? esc(env.off) : `One run of ken's model, ${NAMING_TAKES}.`
 	const where = look.boxes.length > 0 ? ' Until then the Architecture page shows the folders.' : ''
-	// The run ken started by itself on the first open ends as a job: one with a reason failed, one without was stopped.
+	// The run ken started by itself on the first open ends as a job, which failed or was stopped.
 	const tried = env.jobs?.findLast((each) => each.key === NAMING_JOB && each.state.kind === 'failed')
 	const last =
 		home.ended?.kind === 'nothing'
 			? home.ended
-			: tried && { outcome: tried.reason ? 'failed' : 'stopped', error: tried.reason }
+			: tried && { outcome: madeNothing(tried) ? 'failed' : 'stopped', error: tried.reason }
 	const ended = last ? endedLine(last) : ''
 	return `<div class="k-first-next"><p><b>ken's model has not named the main parts yet.</b>${ended}${where}</p><button class="k-btn" data-act="first-name" data-key="first-name"${env.off ? ' disabled' : ''}>${last ? 'Try again' : 'Ask ken to name them'}</button><span class="k-muted">${why}</span></div>`
 }
