@@ -69,6 +69,9 @@ export async function openServer(options: {
 		}
 	}
 	const openNow = async () => openItems(repo, await record.read(), (await map.read(new Date())).states)
+	// decide reads the record and then appends to it, so answers sent at the same moment take turns. The second one
+	// then finds the decision answered and is refused.
+	let lastAnswer: Promise<unknown> = Promise.resolve()
 	const files = await readPageFiles(PAGE_FOLDER, { '/mermaid.min.js': MERMAID_FILE })
 	let port = 0
 	// What plain code says of the project is read once for each HEAD, as every level and Home ask for it.
@@ -341,7 +344,9 @@ export async function openServer(options: {
 					message: `Send the id of the decision, an outcome (${OUTCOMES.join(' or ')}), and a note as text.`,
 				})
 			}
-			const decided = await decide(record, { id, note, outcome, now: new Date() })
+			const answer = lastAnswer.then(() => decide(record, { id, note, outcome, now: new Date() }))
+			lastAnswer = answer.catch(() => {})
+			const decided = await answer
 			if (decided.kind !== 'decided') return sendJson(response, 409, { message: decided.problem })
 			return sendJson(response, 200, { decided: decided.entry, open: await openNow() })
 		}
