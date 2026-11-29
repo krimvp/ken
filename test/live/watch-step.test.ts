@@ -221,3 +221,28 @@ test('uncommitted work whose note was not written gets no second note once the w
 		],
 	)
 })
+
+test('a note written on uncommitted work leaves a refused note on commits to be asked for again', () => {
+	const quiet = 100 + PACE.quietMs / SECOND
+	const { actions } = drive([
+		[0, landed(H2)],
+		[1, { kind: 'not-noted' }],
+		[100, edited('work', H2)],
+		[quiet, edited('work', H2)],
+		[quiet + 1, { kind: 'snapshot', taken: { snapshot: S1, head: H2, changed: 10 } }],
+		[quiet + 2, { kind: 'noted' }],
+		[quiet + 3, { kind: 'note-now' }],
+		[quiet + 4, { kind: 'noted' }],
+		[quiet + 5, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind === 'note' ? action.about.kind : action.kind]),
+		[
+			[0, 'commits'],
+			[quiet, 'snapshot'],
+			[quiet + 1, 'uncommitted'],
+			[quiet + 3, 'commits'],
+			[quiet + 5, 'nothing-new'],
+		],
+	)
+})
