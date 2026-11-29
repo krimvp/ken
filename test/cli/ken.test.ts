@@ -486,7 +486,7 @@ test('ken catch-up lists the topics whose code changed since the reader understo
 })
 
 test('a lens shows its reader the list without the line that tells the model who "you" is, and still sends the model that line', async () => {
-	const model = await scriptedModel([{ text: 'One commit landed.' }])
+	const model = await scriptedModel([{ text: 'Two commits landed.' }])
 	const home = mkdtempSync(path.join(tmpdir(), 'ken-home-'))
 	after(() => rmSync(home, { recursive: true, force: true }))
 
@@ -496,8 +496,8 @@ test('a lens shows its reader the list without the line that tells the model who
 	})
 
 	assert.equal(code, 0, `${stderr}${stdout}`)
-	assert.match(stdout, /^- 1 commit: /m)
-	assert.match(stdout, /One commit landed\./)
+	assert.match(stdout, /^- 2 commits: /m)
+	assert.match(stdout, /Two commits landed\./)
 	assert.ok(!stdout.includes('"you" means me'), `the reader is not told who "you" is: ${stdout}`)
 	assert.ok(
 		JSON.stringify(model.requests[0]?.messages).includes(JSON.stringify(LIST_SAID).slice(1, -1)),
