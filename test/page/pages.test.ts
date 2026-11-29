@@ -362,6 +362,21 @@ test('the canvas draws a level it read from a real server, and the changes layer
 	assert.match(inside, /data-view="world"/)
 })
 
+test('a naming run that failed leaves the way to try it again under what it said', async () => {
+	const { read } = await namedProject()
+	const state = { home: freshHome(() => null, { unfolded: new Set() }), rows: [] }
+	const app = { state, render() {}, read, post: () => null, fromView: () => null, stored: () => null }
+	Object.assign(state.home, { trail: [WHOLE, { name: 'store', within: ['src/store'] }], change: 'none' })
+	await homeLoads(app).refresh()
+	const refused = 'The model endpoint refused the API key (status 401).'
+	Object.assign(state.home, { ended: { kind: 'nothing', outcome: 'error', error: refused, id: 'q-refused' } })
+	const arch = { layer: null, process: null, drawOpen: false, tree: new Map() }
+	const env = { off: null, running: null, seconds: 0, model: { kind: 'ok' }, jobs: [] }
+	const canvas = architectureHtml({ home: state.home, arch, env, brief: null, column: false })
+	assert.ok(canvas.includes(refused), 'the place says why the run made nothing')
+	assert.match(canvas, /data-act="run-name"/, 'and still offers the run')
+})
+
 // What a reader reads on a page: its text without the markup.
 const textOf = (html: string) =>
 	html

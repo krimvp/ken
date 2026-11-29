@@ -241,7 +241,9 @@ const READING = '<p class="k-canvas-line" role="status">Reading the project from
 // Over the folder tree: the run of ken's model under way or what it left to say, or else the way to start one.
 function treeSaidHtml(home, env) {
 	const run = runHtml(home, env)
-	if (run !== '' || env.running) return run
+	// A run that made nothing leaves its notice, and the way to start the run again stays under it.
+	const nothing = home.ended?.kind === 'nothing'
+	if (env.running || (run !== '' && !nothing)) return run
 	if (env.model?.kind !== 'ok') {
 		return '<p class="k-tree-ask">ken has no model to ask, so it cannot name the parts yet. Home says what to set.</p>'
 	}
@@ -253,8 +255,8 @@ function treeSaidHtml(home, env) {
 	const tried = (env.jobs ?? []).findLast((job) => job.key === key && madeNothing(job))
 	const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
 	const button = `<button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>${tried ? 'Try again' : 'Ask ken to name the main parts'}</button>`
-	const failed = tried ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
-	return `<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : cost}</span></p>`
+	const failed = tried && !nothing ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
+	return `${nothing ? run : ''}<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : cost}</span></p>`
 }
 
 // view is { home, arch, env, brief, column, topViews }: the level and what is laid over it, the canvas's own state,
