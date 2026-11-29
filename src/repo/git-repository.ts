@@ -74,7 +74,8 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 			if (ref.startsWith('-')) return { kind: 'refused', reason: `ref "${ref}" starts with "-"` }
 			if (ref.trim() === '' || ref.includes('\0'))
 				return { kind: 'refused', reason: 'the ref is empty or holds a NUL byte' }
-			const run = await git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], signal)
+			const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]
+			const run = await gitKept([ref], args, signal)
 			const hash = run.kind === 'ok' ? run.stdout.trim() : ''
 			if (!HASH.test(hash)) return { kind: 'no-commit', ref }
 			return { kind: 'ok', commit: hash as CommitHash }

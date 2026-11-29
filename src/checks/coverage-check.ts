@@ -56,8 +56,10 @@ export async function quotedHunks(
 	quotes: VerifiedGitQuote[],
 	signal?: AbortSignal,
 ): Promise<ChangedHunk[]> {
-	const atHead = await carried(repo, quotes, range.head, signal)
-	const atBase = await carried(repo, quotes, range.base, signal)
+	const [atHead, atBase] = await Promise.all([
+		carried(repo, quotes, range.head, signal),
+		carried(repo, quotes, range.base, signal),
+	])
 	return hunks.filter(({ path, oldPath, hunk }) => {
 		const [spans, file, start, length] =
 			hunk.newLength === 0
@@ -73,8 +75,11 @@ type Span = { path: string | null; startLine: number; endLine: number }
 // file's name there, shifted by the blocks changed above them. When that diff touches the lines, a commit in between
 // changed or moved them. Changed lines stand nowhere. Moved lines stand where the file there holds the same text, if
 // it holds it once: with two places, nothing says which one the quote meant.
-// shortcut: every call diffs each quoted commit again and relies on the repository to keep a diff it has run, which
-// it does up to 1 MB. Carry the quotes once per reply if larger changes make a walkthrough slow to save.
+// The diff is limited to the files quoted at that commit. A diff of the whole tree is slow on a large project, and
+// over 1 MB the repository does not keep it.
+// shortcut: each quote, and each walkthrough step after it, asks for its commit's diff again and relies on the
+// repository to keep a diff it has run, which it does up to 1 MB. Carry the quotes once per reply if the quoted files
+// change by more than that.
 async function carried(
 	repo: Repository,
 	quotes: VerifiedGitQuote[],
@@ -88,7 +93,8 @@ async function carried(
 			spans.push(quote)
 			continue
 		}
-		const diff = await repo.diff({ base: quote.commit, head: to }, signal)
+		const quoted = quotes.flatMap((each) => (each.commit === quote.commit && each.path !== null ? [each.path] : []))
+		const diff = await repo.diff({ base: quote.commit, head: to }, signal, quoted)
 		if (diff.kind !== 'ok') continue
 		const file = diff.files.find((each) => each.oldPath === quote.path)
 		if (file?.kind === 'binary') continue
