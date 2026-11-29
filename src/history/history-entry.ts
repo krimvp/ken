@@ -121,7 +121,7 @@ export function whyNoNote(entry: HistoryEntry): string | null {
 		case 'stopped':
 			return `The note was stopped before it ended, ${none}`
 		case 'error':
-			return `ken's model did not answer, ${none} What came back: ${entry.error}`
+			return `ken's model did not answer, ${none} ${entry.error}`
 		default:
 			return entry satisfies never
 	}
