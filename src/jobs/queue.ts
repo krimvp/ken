@@ -31,8 +31,8 @@ export type JobState =
 	| { kind: 'failed'; why: string }
 
 // What the page sees of one job. place counts from 1 among the jobs that wait, in the order they will run, and
-// startsIn is the seconds until a waiting job starts, by the estimate. A job that failed says why in reason, and
-// retryIn is the seconds until ken tries it again, when it will.
+// startsIn is the seconds until a waiting job starts, by the estimate, null when ken cannot tell. A job that failed
+// says why in reason, and retryIn is the seconds until ken tries it again, when it will.
 export type JobView = {
 	key: string
 	kind: string
@@ -47,7 +47,8 @@ export type JobView = {
 	retryIn: number | null
 }
 
-// The jobs that wait or run, and the seconds until the last ends by the estimate, null when none is left.
+// The jobs that wait or run, and the seconds until the last ends by the estimate, null when none is left or ken
+// cannot tell.
 export type Left = { jobs: number; seconds: number | null }
 
 // How a run ended when it threw nothing. A model that refused or failed the request may answer later, so the job is
@@ -93,9 +94,8 @@ const KEPT_ENDED = 20
 const GAVE_WAY = 'gave way to the reader'
 // A background run gives way to the reader only this soon after it started; later, the reader's job waits for it.
 const YIELD_WITHIN = 20_000
-// The estimate takes the median of the last runs of each kind, and this many seconds before any has run.
+// The estimate takes the median of the last runs of each kind.
 const KEPT_TIMES = 5
-const FIRST_GUESS = 60
 // The waits before ken tries again a job the model refused, the last one repeated.
 const RETRY_WAITS = [30_000, 120_000, 600_000]
 
@@ -132,26 +132,32 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 		return ranked.map(({ job }) => job)
 	}
 
+	// Infinity stands for a time ken cannot tell: a kind with no finished run yet has none, since one run takes from
+	// half a minute to a quarter of an hour by the model, and a first guess of a minute was wrong by ten times.
 	function guess(kind: string): number {
 		const times = took.get(kind)?.toSorted((a, b) => a - b) ?? []
-		return times.length === 0 ? FIRST_GUESS : (times[Math.floor(times.length / 2)] ?? FIRST_GUESS)
+		return times[Math.floor(times.length / 2)] ?? Number.POSITIVE_INFINITY
 	}
 
-	// Each waiting job starts when the slot that frees first is free, and holds it for the guess of its kind.
-	function estimate(): { startsIn: Map<Job<W, L>, number>; seconds: number } {
+	// Each waiting job starts when the slot that frees first is free, and holds it for the guess of its kind. A run
+	// that has gone on past the guess of its kind ends at a time ken cannot tell, and so does all that waits on it.
+	function estimate(): { startsIn: Map<Job<W, L>, number>; seconds: number | null } {
 		const now = Date.now()
-		const free = running().map((job) =>
-			job.state.kind === 'running' ? Math.max(0, guess(job.kind) - (now - job.state.startedAt) / 1000) : 0,
-		)
+		const free = running().map((job) => {
+			if (job.state.kind !== 'running') return 0
+			const rest = guess(job.kind) - (now - job.state.startedAt) / 1000
+			return rest > 0 ? rest : Number.POSITIVE_INFINITY
+		})
 		while (free.length < slots) free.push(0)
 		const startsIn = new Map<Job<W, L>, number>()
 		for (const job of line()) {
-			free.sort((a, b) => a - b)
+			free.sort((a, b) => (a === b ? 0 : a - b))
 			const at = free[0] ?? 0
-			startsIn.set(job, Math.round(at))
+			if (Number.isFinite(at)) startsIn.set(job, Math.round(at))
 			free[0] = at + guess(job.kind)
 		}
-		return { startsIn, seconds: Math.round(Math.max(0, ...free)) }
+		const last = Math.max(0, ...free)
+		return { startsIn, seconds: Number.isFinite(last) ? Math.round(last) : null }
 	}
 
 	function left(): Left {
