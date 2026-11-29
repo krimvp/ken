@@ -200,6 +200,17 @@ test('an uncommitted edit leads to a draft note that quotes the uncommitted line
 	assert.ok(history.includes(draft.entry.id), 'the note is in the reader history')
 })
 
+test('a KEN_NOTE_EFFORT that is no level is refused when ken opens, not sent to the endpoint', async () => {
+	const { root } = buildRepository([{ message: 'feat: retry', files: { 'src/retry.ts': RETRY } }])
+	const opened = await openServer({
+		directory: root,
+		flags: {},
+		env: { KEN_HOME: tempFolder('ken-home-'), KEN_NOTE_EFFORT: 'OFF' },
+		port: 0,
+	})
+	assert.deepEqual(opened, { kind: 'refused', message: 'Set KEN_NOTE_EFFORT to low, medium, high or off.' })
+})
+
 test("a question asked while a note is being written waits for it, then runs in the reader's own chat, which never saw the note", async () => {
 	const { root, hashes } = buildRepository([{ message: 'feat: retry', files: { 'src/retry.ts': RETRY } }])
 	const [first = ''] = hashes

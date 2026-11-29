@@ -234,8 +234,8 @@ export function showTool(
 				}
 				const problems: string[] = []
 				const draft = parse(problems)
-				// A lens that offers no topics, such as a live note, was given no list of them either. A topic its card names
-				// that the record lacks is left off the card: sending the card back for it would cost a turn for nothing.
+				// A lens that offers no topics, such as a live note, has no tool to look one up. A topic its card names that
+				// the record lacks is left off the card: sending the card back for it would cost a turn for nothing.
 				if (noTopics && 'topic' in draft.draft && typeof draft.draft.topic === 'string') {
 					const named = draft.draft.topic
 					if (!known.some((name) => sameName(name, named))) delete draft.draft.topic
@@ -794,7 +794,7 @@ const QUOTE_SCHEMA = {
 		commit: {
 			type: 'string',
 			description:
-				'The commit you read the lines at, or whose message you quote. Left out in a reply about a change, it is the last commit of that change.',
+				'The commit you read the lines at, or whose message you quote. Left out in a reply about a change, it is the last commit of that change, so a removed line needs the base commit here.',
 		},
 		session: {
 			type: 'string',

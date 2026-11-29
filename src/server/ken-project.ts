@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { type Chat, type ModelFlags, type ModelUnset, readModelConfig, startChat } from '../agent/index.ts'
+import { type Chat, type ModelFlags, type ModelUnset, noteEffort, readModelConfig, startChat } from '../agent/index.ts'
 import { type History, kenHome, openHistory } from '../history/index.ts'
 import type { LayoutSources } from '../layout/index.ts'
 import { openSnapshots } from '../live/index.ts'
@@ -84,6 +84,9 @@ export async function openProject(options: {
 	let chats: DeskChats = null
 	const parallel = parallelOf(options.env.KEN_PARALLEL, config.kind === 'ok' ? config.config.baseUrl : null)
 	if (parallel === null) return { kind: 'refused', message: 'Set KEN_PARALLEL to a whole number from 1 to 16.' }
+	if (noteEffort(options.env.KEN_NOTE_EFFORT) === null) {
+		return { kind: 'refused', message: 'Set KEN_NOTE_EFFORT to low, medium, high or off.' }
+	}
 	const withSnapshots = gitRepository(root, { alternate: store.objects })
 	const layout = { root, repo: withSnapshots, snapshots: store, record, map, seen }
 	const concepts = conceptReads(layout, history)

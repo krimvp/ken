@@ -76,10 +76,17 @@ const NOTE_DIFF_CHARS = 30_000
 // request. reasoning_effort is the OpenAI field for it. aigent's Sampling names temperature and seed, and sends every
 // field it is given. An endpoint may refuse a field it does not know, so KEN_NOTE_EFFORT=off sends none.
 function noteSampling(env: Record<string, string | undefined>): Sampling | undefined {
-	const effort = env.KEN_NOTE_EFFORT || 'low'
+	const effort = noteEffort(env.KEN_NOTE_EFFORT) ?? 'low'
 	if (effort === 'off') return undefined
 	const sampling: Sampling & { reasoning_effort: string } = { reasoning_effort: effort }
 	return sampling
+}
+
+const NOTE_EFFORTS = ['low', 'medium', 'high', 'off'] as const
+
+// What KEN_NOTE_EFFORT asks for: low when it is unset, null when it is none of the four.
+export function noteEffort(value: string | undefined): (typeof NOTE_EFFORTS)[number] | null {
+	return NOTE_EFFORTS.find((effort) => effort === (value || 'low')) ?? null
 }
 
 // reader is the reader's understanding map, their notes and how much text they chose to read. A chat run by a script,
@@ -343,9 +350,11 @@ export async function startChat(options: {
 				const showOnly = calls.length > 0 && calls.every(({ call }) => call.tool === 'show')
 				const writes = !wantsBrief && text !== '' && calls.every(({ call }) => call.tool === 'show')
 				if (writes) settleRetry('step')
-				// A live note is one short text. Once it is written, the words of a later turn say it again, or say that a card
-				// was sent, so they are a step.
-				const repeats = as.kind === 'note' && text !== '' && current.items.some((item) => item.kind === 'words')
+				// A live note is one short text. Once it is written, the words of a later turn that sends cards say it again,
+				// or say that a card was sent, so they are a step. A later turn that only writes may hold what a card could
+				// not, so its words stay in the note.
+				const repeats =
+					as.kind === 'note' && showOnly && text !== '' && current.items.some((item) => item.kind === 'words')
 				if (repeats) events.push({ kind: 'step', step: { kind: 'text', text } })
 				const again = !repeats && showOnly && writes && sentBackBefore > 0 && current.step === 'talk'
 				if (again) retry = { text, at: current.items.length }
@@ -395,7 +404,7 @@ export async function startChat(options: {
 			if (as.kind === 'change' || as.kind === 'note') events.push(await changeNamed(repo, as.range, signal))
 			const lens = lensOf(as)
 			const shared = forRecord(as)
-			const followUp = !shared && (lens ? lens.followUp : as.kind !== 'note')
+			const followUp = !shared && (lens?.followUp ?? true)
 			// A lens ken wrote for the record holds what ken knows of the level in its question.
 			const opening =
 				lens && shared

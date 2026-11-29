@@ -164,7 +164,7 @@ test('log over a change and the second look list the later commits on its files:
 	}
 })
 
-test('a live note says its piece once and ends when its card passes, and the card needs no topic and no commit for its quote', async () => {
+test('a live note says its piece once and ends when its card passes, the card needs no topic and no commit for its quote, and words written in place of a card that came back stay in the note', async () => {
 	const wrong = { ...STATEMENT, quotes: [{ ...LIMIT, text: 'export const TIMEOUT_MS = 1' }] }
 	const right = { ...STATEMENT, topic: 'timeouts', quotes: [{ path: LIMIT.path, text: LIMIT.text }] }
 	const note = await ask(
@@ -181,6 +181,15 @@ test('a live note says its piece once and ends when its card passes, and the car
 		'the wrong quote costs a turn; a topic the note could not look up and a quote of the change do not',
 	)
 	assert.equal(note.requests.length, 2, 'no turn is asked for after the card passed')
+
+	const inWords = await ask(
+		[show({ claims: [wrong] }), { text: 'I could not quote the line that sets it.' }],
+		await asNote(),
+	)
+	assert.deepEqual(
+		replyIn(inWords.events).items.map((item) => (item.kind === 'words' ? item.text : item.kind)),
+		['The timeout is shorter.', 'I could not quote the line that sets it.'],
+	)
 })
 
 test('risks of a question not about a change, and of a live note about one, show at once with no second look, and a note is given its change, only the tools a note uses, and little reasoning unless KEN_NOTE_EFFORT says otherwise', async () => {

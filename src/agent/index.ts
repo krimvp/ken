@@ -41,5 +41,5 @@ export {
 } from './reply/reply.ts'
 export type { Asking, QuestionFocus } from './reply/show-tool.ts'
 export { type SavedAnswer, savedOpening } from './reply/thread-memory.ts'
-export { type Chat, startChat } from './start-chat.ts'
+export { type Chat, noteEffort, startChat } from './start-chat.ts'
 export type { Fact, Known, KnownLevel, Memory, MemoryQuote } from './tools/memory-tool.ts'

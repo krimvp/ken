@@ -119,8 +119,13 @@ export function whyNoNote(entry: HistoryEntry): string | null {
 			return `ken's model ran out of turns before it wrote a note, ${none}`
 		case 'stopped':
 			return `The note was stopped before it ended, ${none}`
-		case 'error':
-			return `ken's model did not answer, ${none} What came back: ${entry.error}`
+		case 'error': {
+			// A note is the one run that sends reasoning_effort, and a 4xx is how an endpoint refuses a field.
+			const hint = /failed the request: 4\d\d/.test(entry.error)
+				? ' If the endpoint refuses the reasoning_effort field, set KEN_NOTE_EFFORT=off.'
+				: ''
+			return `ken's model did not answer, ${none} What came back: ${entry.error}${hint}`
+		}
 		default:
 			return entry satisfies never
 	}
