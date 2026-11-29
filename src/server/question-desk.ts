@@ -753,6 +753,7 @@ export function questionDesk(
 									about.why ? `Reason (${about.reasonSource}): ${about.why}` : 'No reason was recorded.',
 									`Open ${about.id} with memory_known for its evidence.`,
 									...(about.replacedBy ? [`This was replaced by ${about.replacedBy}.`] : []),
+									...(about.answer ?? []),
 								]
 							: about.staleFiles
 								? []

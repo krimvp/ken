@@ -313,6 +313,33 @@ test('an answer to a decision saved before ken asked whether the owner keeps the
 	})
 })
 
+test("ken record shows the owner's answer with their note, and its list tells an answered decision from one that still waits", async () => {
+	const store = emptyRecord()
+	const ask = (question: string) => ({
+		kind: 'decision' as const,
+		question,
+		chosen: 'A fixed 100 ms after each attempt',
+		reason: { text: 'One fixed wait is the simplest that works.', quotes: [] },
+		rejected: [],
+		undo: 'easy' as const,
+		needsOwner: true,
+		quotes: [SLEEP],
+		work: null,
+	})
+	const [open, waiting] = await appended(store, [ask('How long does a retry wait?'), ask('Does a retry log?')])
+	assert.ok(open && waiting)
+	const note = 'Wait 200 ms. 100 is too short for the slow host.'
+	const answer = { at: '2026-11-16T12:00:00.000Z', note, outcome: 'change' as const }
+	const [answered] = await appended(store, [{ ...ask('How long does a retry wait?'), answer, replaces: open.id }])
+	assert.ok(answered)
+
+	assert.match(entryLine(answered), /the owner asked for a change$/)
+	assert.match(entryLine(waiting), /waits on the owner$/)
+	const full = await describeEntry(repo, await store.read(), answered)
+	assert.match(full, /^answer: the owner asked for a change, at 2026-11-16T12:00:00.000Z$/m)
+	assert.ok(full.includes(`the owner's note: ${note}`), full)
+})
+
 test('a decision logged before its commits belongs to the piece of work whose range starts at or passes through the commit it was logged at, the smallest one first', async () => {
 	const words = ['one', 'two', 'three', 'four']
 	const built = buildRepository(words.map((word) => ({ message: `feat: ${word}`, files: { 'a.txt': `${word}\n` } })))
