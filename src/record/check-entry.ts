@@ -297,14 +297,9 @@ async function searched(
 	return await checkAbsent(repo, commit.commit, absent, signal)
 }
 
-// The commit a decision is logged at: the newest one on HEAD's main line that touches the project. A commit that holds
-// only ken's own record is passed over, because a piece of work lists no such commit and could never take the
-// decision in.
 async function headNow(repo: Repository, signal?: AbortSignal): Promise<CommitHash | null> {
 	const head = await repo.resolve('HEAD', signal)
-	if (head.kind !== 'ok') return null
-	const line = await repo.mainLine(head.commit, 1, signal)
-	return line.kind === 'ok' ? (line.commits[0]?.hash ?? null) : head.commit
+	return head.kind === 'ok' ? head.commit : null
 }
 
 export function sameName(a: string, b: string): boolean {
