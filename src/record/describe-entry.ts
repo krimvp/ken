@@ -82,7 +82,7 @@ export async function describeEntry(
 		case 'decision': {
 			if (entry.logged) {
 				const by = entry.logged.by === null ? '' : ` by ${entry.logged.by}`
-				const head = entry.logged.head === null ? 'before the first commit' : `while HEAD was ${entry.logged.head}`
+				const head = entry.logged.head === null ? 'before the first commit' : `at commit ${entry.logged.head}`
 				lines.push(`logged with ken decide${by}, ${head}`)
 			}
 			const work = decisionWork(entry, record)

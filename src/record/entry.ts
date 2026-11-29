@@ -36,8 +36,9 @@ export type Work = {
 }
 
 // A decision that a coding agent or the owner logged with "ken decide" as they made it. by is the name the caller gave,
-// or null: ken never guesses it. head is the commit checked out at that moment, read from git, or null before the first
-// commit. It ties the decision to the piece of work that later covers it: see decisionWork.
+// or null: ken never guesses it. head is the newest commit of the project checked out at that moment, read from git,
+// or null before the first one. A commit that holds only ken's record does not count. It ties the decision to the
+// piece of work that later covers it: see decisionWork.
 export type Logged = { by: string | null; head: CommitHash | null }
 
 // reason is why the option was chosen, with the lines it rests on, kept apart from quotes, which show what was chosen.

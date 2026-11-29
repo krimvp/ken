@@ -385,3 +385,30 @@ test('a decision logged before its commits belongs to the piece of work whose ra
 	const described = await describeEntry(builtRepo, record, first)
 	assert.match(described, new RegExp(`decisions:\n  decision ${logged[0]} .*\n  decision ${logged[1]} .*$`))
 })
+
+test("a decision logged while HEAD holds only ken's record joins the piece of work that covers the commit under it", async () => {
+	const built = buildRepository([
+		{ message: 'feat: one', files: { 'a.txt': 'one\n' } },
+		{ message: 'feat: two', files: { 'a.txt': 'two\n' } },
+		{ message: 'chore: update the ken record', files: { '.ken/kept': 'by the owner\n' } },
+		{ message: 'feat: three', files: { 'a.txt': 'three\n' } },
+	])
+	const [one = '', , recordOnly = '', three = ''] = built.hashes
+	const store = fileRecordStore(built.root, gitRepository(built.root))
+	execFileSync('git', ['checkout', '--quiet', '--detach', recordOnly], { cwd: built.root, stdio: 'ignore' })
+	const [logged] = await appended(store, [{ ...decision, quotes: [], logged: { by: 'an agent' } }])
+	const [work] = await appended(store, [
+		{
+			kind: 'work',
+			title: 'Count to three',
+			summary: 'a.txt counts up.',
+			range: { base: one, head: three },
+			statements: [
+				{ text: 'a.txt holds three.', label: 'inferred', quotes: [{ path: 'a.txt', commit: three, text: 'three' }] },
+			],
+		},
+	])
+
+	assert.ok(logged?.kind === 'decision' && work)
+	assert.equal(decisionWork(logged, await store.read()), work.id)
+})
