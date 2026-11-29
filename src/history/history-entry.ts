@@ -38,9 +38,10 @@ export type HistoryEntry = {
 } & Ending
 
 // Jobs may finish after a later question. Catch-up starts when the reader asked, independent of completion order.
+// A question that got no reply told the reader nothing, so "since your last question" does not start at it.
 export function readerQuestions(entries: HistoryEntry[]): HistoryEntry[] {
 	return entries
-		.filter((entry) => !entry.background && entry.about === undefined)
+		.filter((entry) => !entry.background && entry.about === undefined && 'reply' in entry)
 		.sort((a, b) => a.askedAt.localeCompare(b.askedAt))
 }
 

@@ -75,6 +75,31 @@ test('catch-up after a restart starts at the last personal question, even after 
 	assert.ok(text.includes(`last question at ${old.slice(0, 7)}`) && text.includes(current.slice(0, 7)), text)
 })
 
+test('a question that got no reply leaves "since your last question" at the last one ken answered', async () => {
+	const file = 'src/retry.ts'
+	const { root, hashes } = buildRepository([
+		{ message: 'Start retries', files: { [file]: 'retry(1)\n' } },
+		{ message: 'Allow two tries', files: { [file]: 'retry(2)\n' } },
+	])
+	const [old, current] = hashes
+	const home = readerHome()
+	const model = await scriptedModel([{ text: 'One try.' }, { status: 401 }])
+	execFileSync('git', ['switch', '--detach', old ?? ''], { cwd: root, stdio: 'ignore' })
+	const first = await openKen(root, home, model.baseUrl)
+	await ask(first, { question: 'How many tries?' })
+	await first.close()
+	execFileSync('git', ['switch', 'main'], { cwd: root, stdio: 'ignore' })
+	const back = await openKen(root, home, model.baseUrl)
+	const failed = (await ask(back, { question: 'What changed?' })).at(-1)?.view.entry
+	assert.equal(failed.outcome, 'error')
+	const { changes } = await json(back, '/api/layout?change=none')
+	assert.equal(
+		changes[0].change,
+		`${old}..${current}`,
+		'the span the page offers first still starts where ken last answered',
+	)
+})
+
 test('Go deeper on an earlier reply follows that answer when the reader has since discussed another subject', async () => {
 	const { root } = buildRepository([{ message: 'Start checkout', files: { 'order.ts': 'startOrder()\n' } }])
 	const home = readerHome()
