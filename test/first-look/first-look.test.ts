@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
 import { readFirstLook, sizeOf } from '../../src/first-look/index.ts'
 import { type CommitHash, gitRepository } from '../../src/repo/index.ts'
@@ -82,8 +85,30 @@ test('the recent commits are the ones a merge brought, with the people who wrote
 	const now = new Date('2026-01-05T00:00:00Z')
 	const { look, sizes } = await readFirstLook(gitRepository(root), (hashes[3] ?? '') as CommitHash, now)
 
-	assert.deepEqual({ commits: look.activity.commits, people: look.activity.authors }, { commits: 3, people: 2 })
+	assert.deepEqual(look.activity.counted, { commits: 3, authors: 2 })
 	assert.equal(sizeOf(sizes, ['src']).commits, 2, 'both commits that touched src count, not the one merge')
+})
+
+test('when git lists more for the recent days than ken reads at once, no count is given, and never 0', async () => {
+	const { root } = buildRepository([{ message: 'feat: start', files: { 'app.py': 'total = 0\n' } }])
+	// ken reads 16 MiB of git's output at once. One commit with a longer subject passes that, as tens of thousands of
+	// commits do in a busy project.
+	const commit = (subject: string, date: string) => {
+		writeFileSync(path.join(root, 'app.py'), `total = ${subject.length}\n`)
+		execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--all', '--file', '-'], {
+			cwd: root,
+			input: subject,
+			env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+		})
+	}
+	commit('x'.repeat(17 * 1024 * 1024), '2026-01-02T00:00:00Z')
+	commit('fix: the total', '2026-01-03T00:00:00Z')
+	const repo = gitRepository(root)
+	const head = await repo.resolve('HEAD')
+	if (head.kind !== 'ok') return assert.fail('the fixture has no HEAD')
+
+	const { look } = await readFirstLook(repo, head.commit, new Date('2026-01-05T00:00:00Z'))
+	assert.deepEqual(look.activity, { days: 30, counted: null, last: '2026-01-03T00:00:00.000Z' })
 })
 
 test('a project with no README and no manifest gets no quote and no name, and still its languages', async () => {

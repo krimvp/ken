@@ -75,10 +75,13 @@ function factsHtml(first, small) {
 		deploy.length === 0
 			? ''
 			: `<div><dt>Deployed by</dt><dd><ul class="k-first-list">${deploy.map((each) => `<li><code>${esc(each.file)}</code> ${esc(each.holds)}</li>`).join('')}</ul></dd></div>`
-	const lately =
-		activity.commits === 0
-			? `No commits in the last ${activity.days} days${activity.last ? `. The newest is from ${ago(activity.last)}` : ''}.`
-			: `${count(activity.commits, 'commit', 'commits')} landed on the main branch in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
+	const { counted } = activity
+	const newest = activity.last ? ` The newest is from ${ago(activity.last)}.` : ''
+	const lately = !counted
+		? `The last ${activity.days} days hold more commits and changed files than ken reads at once, so it gives no count.${newest}`
+		: counted.commits === 0
+			? `No commits in the last ${activity.days} days.${newest}`
+			: `${count(counted.commits, 'commit', 'commits')} landed on the main branch in the last ${activity.days} days, by ${count(counted.authors, 'person', 'people')}.${newest}`
 	return `<dl class="k-first-facts">
 		<div><dt>Size</dt><dd>${count(size.files, 'file', 'files')}, ${count(size.lines, 'line', 'lines')}</dd></div>
 		${languagesHtml(first.languages, small ? 2 : SHOWN_LANGUAGES)}${entriesHtml(first.entries, small ? 2 : SHOWN_ENTRIES)}${deployed}
