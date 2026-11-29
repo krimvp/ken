@@ -627,16 +627,21 @@ function modelError(message: string, baseUrl: string, hide: (text: string) => st
 	// one is Node's fetch, which waits 5 minutes for the headers of an answer.
 	if (message.includes('timed out waiting for response headers'))
 		return `The model endpoint at ${address.href} took the request and sent no answer, so ken stopped waiting.`
+	// Words from outside go on one line, cut, with keys hidden. A terminal acts on a control character, such as the
+	// one that starts a colour or a new window title.
+	const shown = (words: string) => {
+		const line = hide(words)
+			.replace(/[\s\p{Cc}]+/gu, ' ')
+			.trim()
+		return line.length > MOST_SAID ? `${line.slice(0, MOST_SAID)}...` : line
+	}
 	const refused = /^([45]\d\d)\b:?\s*(.*)$/s.exec(message)
-	if (!refused) return `ken could not reach the model at ${address.href}: ${message}`
+	// With no status the request may never have arrived, or the endpoint sent an error inside an answer it started.
+	if (!refused) return `The request to the model at ${address.href} failed: ${shown(message)}`
 	const status = Number(refused[1])
 	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
-	// A terminal acts on a control character, such as the one that starts a colour or a new window title.
-	const said = hide(wordsOf(refused[2] ?? ''))
-		.replace(/[\s\p{Cc}]+/gu, ' ')
-		.trim()
-	const cut = said.length > MOST_SAID ? `${said.slice(0, MOST_SAID)}...` : said
-	return `The model endpoint ${what} (status ${status}).${cut === '' ? '' : SAID + cut}`
+	const said = shown(wordsOf(refused[2] ?? ''))
+	return `The model endpoint ${what} (status ${status}).${said === '' ? '' : SAID + said}`
 }
 
 // The message of a JSON error body, or the body as it came. The SDK writes "status code (no body)" for an empty one.

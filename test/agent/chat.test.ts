@@ -86,6 +86,16 @@ test('a request the model endpoint refuses ends with what the endpoint said, on 
 	}
 })
 
+test('an error the endpoint sends inside an answer it started is shown on one line a terminal prints as it is', async () => {
+	const inStream = `data: ${JSON.stringify({ error: { message: 'upstream\u001b]0;a new window title\u0007 failed\nbadly' } })}\n\n`
+	const { events } = await ask([{ status: 200, body: inStream }], root)
+	const ending = events.at(-1)
+	if (ending?.kind !== 'error') assert.fail(`ended as ${JSON.stringify(ending)}`)
+	assert.match(ending.message, /upstream/, ending.message)
+	assert.doesNotMatch(ending.message, /\p{Cc}/u, 'no character a terminal acts on')
+	assert.doesNotMatch(ending.message, /could not reach/, 'the endpoint answered, so ken reached it')
+})
+
 test('a model that cannot be reached is named by its address, without the user name and password in it', async () => {
 	// Nothing listens on port 9, so the connection is refused at once.
 	const nowhere = 'http://127.0.0.1:9/v1'
