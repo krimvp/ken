@@ -500,3 +500,10 @@
 		min-width: 1000px;
 	}
 }
+
+/* A screen with no pointer that hovers has no arrow keys to name. */
+@media (hover: none) {
+	.k-keys-hint {
+		display: none;
+	}
+}

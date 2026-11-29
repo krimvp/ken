@@ -1427,6 +1427,7 @@ document.addEventListener('keydown', (event) => {
 	if (shell.wrapTab(event)) return
 	if ($('#tip').hidden && shell.key(event)) return
 	if ($('#tip').hidden && ask.key(event)) return
+	if ($('#tip').hidden && chg.key(event)) return
 	if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && state.view === 'question') {
 		const t = walkTurn()
 		if (t === null) return
