@@ -38,7 +38,7 @@ This puts two commands on your PATH: `ken`, and `ken-claude-endpoint`, which run
    ken open
    ```
 
-   ken serves the page on 127.0.0.1 and opens it in your browser. Every command reads the project in the current folder, and `--repo <path>` names another. The examples below run ken from a checkout with `npm run ken --`. An installed `ken` takes the same arguments.
+   ken serves the page on 127.0.0.1 and opens it in your browser. Every command reads the project in the current folder, and `--repo <path>` names another. The examples below run ken from a checkout with `npm run ken --`. An installed `ken` takes the same arguments. `ken --help` lists every command, and `ken --version` prints the version.
 
 ## Onboard to a project
 
@@ -100,7 +100,7 @@ npm run ken -- chat
 npm run ken -- ask "What did this branch do?" --repo ../my-project --json
 ```
 
-`ask` prints the reply, its words and cards in order, and exits with code 0 when there is one. `--json` prints it as one JSON object for scripts: the reply's items under `reply`, and the entries it added to the record under `recorded`.
+`ask` prints the reply, its words and cards in order, and exits with code 0 when there is one and 1 when there is none. An error from the model goes to stderr. `--json` prints it as one JSON object for scripts: the reply's items under `reply`, and the entries it added to the record under `recorded`. `chat` takes questions from a pipe too, one per line, and exits with code 1 when any of them got no reply.
 
 `record` shows the project record and needs no model. It lists pieces of work and decisions first. Give an id to see one entry in full, with its quotes; for a topic it also says whether the note still matches the code.
 
@@ -137,7 +137,7 @@ Claude Code keeps sessions in `~/.claude/projects/`. Set `KEN_CLAUDE_PROJECTS` t
 
 The chat and the page read the same sessions. The agent can list them, read one around a time or a message, and search them, and it quotes them only to say why something was done. `KEN_SESSIONS=off` turns reading off for `sessions`, the chat and the page.
 
-`map` prints your understanding map and the path of its file. It needs no model. To correct the map, add a line to that file; `map` shows the hash each topic has now, and an example line to copy. Under it, `map` prints what ken thinks you know of each part from what you looked at, such as "Sandbox: read the code, last on 20 Nov, 1 commit since." `catch-up` lists, without a model, the topics whose code changed since you understood them and the work recorded since your last question, then asks the agent to explain them. `area` does the same for one part of the project. With no model set, both still print their list.
+`map` prints your understanding map and the path of its file. It needs no model. To correct the map, add a line to that file; `map` shows the hash each topic has now, and an example line to copy. Under it, `map` prints what ken thinks you know of each part from what you looked at, such as "Sandbox: read the code, last on 20 Nov, 1 commit since." `catch-up` lists, without a model, the topics whose code changed since you understood them and the work recorded since your last question, then asks the agent to explain them. `area` does the same for one folder or file that is in the project at HEAD. With no model set, both still print their list, say in one line that no model explains it, and exit with code 0.
 
 ```sh
 npm run ken -- map --repo ../my-project
@@ -145,7 +145,7 @@ npm run ken -- catch-up --repo ../my-project
 npm run ken -- area src/server --repo ../my-project
 ```
 
-`layout` prints one level of the project's layout and needs no model. `--at` picks the commit, `--within` opens a box (give each of its paths), and `--change` lays a change over the boxes: a range such as `main..feature`, a branch, one commit, a span of time such as `since:14d` or `since:2026-11-01`, `uncommitted`, or `none`. Without `--change`, ken lays your own work over the boxes: your uncommitted work if there is any, else the branch you are on against the main branch.
+`layout` prints one level of the project's layout and needs no model. `--at` picks the commit, `--within` opens a box (give each of its paths, and ken refuses a path that is not in the project at that commit), and `--change` lays a change over the boxes: a range such as `main..feature`, a branch, one commit, a span of time such as `since:14d` or `since:2026-11-01`, `uncommitted`, or `none`. Without `--change`, ken lays your own work over the boxes: your uncommitted work if there is any, else the branch you are on against the main branch.
 
 ```sh
 npm run ken -- layout --repo ../my-project
@@ -153,7 +153,7 @@ npm run ken -- layout --within src --change uncommitted --repo ../my-project
 npm run ken -- layout --at v0.3.0 --change main..feature --repo ../my-project
 ```
 
-`follow-up` prints what is open: the decisions that need your call, and the topics you understood whose code changed since, with the commits that changed them. `who` lists one author's commits, named by email or part of a name, and the topics you know that they touched. `since` lists what landed in a span for everyone, with the pieces of work the record has in it. A span is a day such as `2026-11-01` or a number of days such as `14d`; `who` uses the time since your last question unless you give `--since`. Each prints its list without a model, then asks the agent when a model is set. When the list holds nothing to explain, it asks nothing.
+`follow-up` prints what is open: the decisions that need your call, and the topics you understood whose code changed since, with the commits that changed them. `who` lists one author's commits, named by email or part of a name, and the topics you know that they touched. `since` lists what landed in a span for everyone, with the pieces of work the record has in it. A span is a day such as `2026-11-01` or a number of days such as `14d`; `who` uses the time since your last question unless you give `--since`. Each prints its list without a model and exits with code 0, then asks the agent when a model is set. When the list holds nothing to explain, it asks nothing.
 
 ```sh
 npm run ken -- follow-up --repo ../my-project
@@ -175,7 +175,7 @@ npm run ken -- open --live --repo ../my-project
 npm run ken -- live --repo ../my-project
 ```
 
-The server listens only on 127.0.0.1 and answers only its own page. Set `KEN_HOME` to keep ken's own files somewhere other than `~/.ken`.
+The server listens only on 127.0.0.1 and answers only its own page. Set `KEN_HOME` to keep ken's own files somewhere other than `~/.ken`. `layout` and `map` only read there, unless `layout` shows uncommitted work. When ken cannot read or write a file or folder it needs, it prints one line with the path and the reason, and exits with code 2.
 
 With a model set, ken reads the project by itself while the page is open, in layers: first it names the main parts and draws where the project runs, then the main process, then a brief of each part in tour order, then the parts inside each part you open, and last two questions from the briefs of the parts you opened. Then it stops. A quiet line at the top of the page says what it is reading, how many runs are left and about how long they take; press it for the list, where each run can be stopped. A brief whose part ken has not read yet says where it is in line, and fills in by itself when the run ends. What you ask goes first: when every slot is busy, ken stops its own lowest run if it started less than 20 seconds ago and runs it again later, and otherwise runs yours next. It never stops the run that names the main parts. Each of these is one model run, so it spends tokens without you asking.
 
