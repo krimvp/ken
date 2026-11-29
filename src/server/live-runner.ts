@@ -121,9 +121,14 @@ export function liveRunner(deps: {
 	async function poll() {
 		const seen = await observe(project, state?.noted.head ?? null, stop.signal)
 		if (state === null) {
-			const [newest] = await desk.notes(1)
-			const about = newest?.entry.about
-			state = startWatch(seen, Date.now(), about ? { about, written: newest.entry.outcome === 'answered' } : null)
+			const notes = (await desk.notes(SHOWN_NOTES)).reverse()
+			state = startWatch(
+				seen,
+				Date.now(),
+				notes.flatMap(({ entry }) =>
+					entry.about ? [{ about: entry.about, written: entry.outcome === 'answered' }] : [],
+				),
+			)
 		}
 		apply({ kind: 'observed', ...seen })
 	}

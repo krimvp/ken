@@ -72,29 +72,30 @@ export type WatchState = {
 
 type Step = { state: WatchState; action: WatchAction }
 
-// last is what the newest note in the history was about, and whether ken's model wrote it. While HEAD has not moved
-// since, live mode picks up from it, so turning live mode off and on again does not explain the same uncommitted work
-// twice, and a note the model did not write can still be asked for.
+// notes are the newest notes in the history, oldest first, each with whether ken's model wrote it. Live mode picks up
+// from those made on this HEAD as if it had watched them end. So turning live mode off and on again does not explain
+// the same uncommitted work twice, and a note the model did not write is still asked for only when the owner asks.
 export function startWatch(
 	first: Observation,
 	now: number,
-	last: { about: About; written: boolean } | null = null,
+	notes: { about: About; written: boolean }[] = [],
 ): WatchState {
-	const about = last?.about.head === first.head ? last.about : null
-	const snapshot = about?.kind === 'uncommitted' && last?.written ? about.snapshot : null
-	return {
+	let state: WatchState = {
 		paused: false,
 		busy: { kind: 'idle' },
-		noted: { head: first.head, snapshot },
+		noted: { head: first.head, snapshot: null },
 		seen: { ...first, changedAt: now },
 		snapshotted: null,
 		notes: [],
 		asked: false,
-		unwritten: {
-			commits: about?.kind === 'commits' && !last?.written ? about : null,
-			uncommitted: about?.kind === 'uncommitted' && !last?.written ? about : null,
-		},
+		unwritten: { commits: null, uncommitted: null },
 	}
+	for (const { about, written } of notes) {
+		if (about.head !== first.head) continue
+		const noted = { head: first.head, snapshot: about.kind === 'uncommitted' ? about.snapshot : null }
+		state = noteEnded({ ...state, noted, busy: { kind: 'note', about } }, written)
+	}
+	return state
 }
 
 export function watchStep(state: WatchState, event: WatchEvent, now: number): Step {
@@ -167,7 +168,10 @@ function snapshotTaken(state: WatchState, taken: Extract<WatchEvent, { kind: 'sn
 		return { state: { ...settled, snapshotted: null }, action: { kind: 'none' } } satisfies Step
 	const enough = taken !== null && taken.changed >= (state.asked ? 1 : PACE.minLines)
 	if (taken === null || !enough || taken.snapshot === state.noted.snapshot) {
-		return { state: settled, action: { kind: state.asked ? 'nothing-new' : 'none' } } satisfies Step
+		// The owner asked and the work is as the last note saw it: next asks again for a note the model did not write.
+		return state.asked
+			? next({ ...settled, asked: true }, now)
+			: ({ state: settled, action: { kind: 'none' } } satisfies Step)
 	}
 	const about: About = {
 		kind: 'uncommitted',
