@@ -101,6 +101,25 @@ test('a model that cannot be reached is named by its address', async () => {
 	assert.ok(ending?.kind === 'error' && ending.message.includes(nowhere), JSON.stringify(ending))
 })
 
+test('the line the reader sees for a lookup that failed does not read as one that worked', async () => {
+	const { events } = await ask([
+		{ tool: 'ken__resolve_ref', args: { ref: 'HEAD' } },
+		{ tool: 'ken__resolve_ref', args: { ref: 'working-tree' } },
+		{ tool: 'ken__read_file', args: { path: 'src/retry.ts' } },
+		{ tool: 'ken__read_file', args: { path: 'src/gone.ts' } },
+		{ text: 'Done.' },
+	])
+	assert.deepEqual(
+		events.flatMap((event) => (event.kind === 'tool' ? [event.step] : [])),
+		[
+			'Found which commit `HEAD` is',
+			'Could not find which commit `working-tree` is',
+			'Read `src/retry.ts`',
+			'Could not read `src/gone.ts`',
+		],
+	)
+})
+
 test('a question in the terminal, which has no server memory, is told only of the memory tools it has', async () => {
 	const { requests } = await ask([{ text: 'Done.' }])
 	const sent = requests[0]?.tools.map((tool) => tool.function.name) ?? []

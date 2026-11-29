@@ -298,9 +298,12 @@ export async function startChat(options: {
 		let proposedOnly = false
 		const unsubscribe = session.subscribe((event) => {
 			if (event.type === 'text' && !wantsBrief) events.push({ kind: 'text', delta: event.delta })
-			if (event.type === 'tool_start') {
-				const name = event.call.plugin === 'core' ? event.call.name : event.call.tool
-				events.push({ kind: 'tool', name, step: describeCall(name, event.call.args) })
+			if (event.type === 'tool_start' || event.type === 'tool_end') {
+				const call = event.type === 'tool_start' ? event.call : event.result.call
+				const name = call.plugin === 'core' ? call.name : call.tool
+				const when = event.type === 'tool_start' ? 'started' : accepted(event.result.outcome) ? 'worked' : 'failed'
+				const step = describeCall(name, call.args, when)
+				if (step !== undefined) events.push({ kind: 'tool', name, step })
 			}
 			// revise_risks has told the model it is out of attempts. Stopping here keeps a model that ignores that from
 			// spending more turns.
