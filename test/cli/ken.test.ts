@@ -359,6 +359,19 @@ test('a file where ken needs a folder gets one line that names the path, and ken
 	assert.ok(stderr.includes(path.join(project, '.ken')), `the line names the path: ${stderr}`)
 })
 
+test('a path that is not in the project is refused by ken layout --within and by ken area, not shown as 0 files', async () => {
+	const within = await ken(['layout', '--within', 'no/such', '--repo', root], NO_KEN_VARIABLES)
+	assert.deepEqual([within.code, within.stdout], [2, ''])
+	assert.match(within.stderr, /no\/such/)
+
+	const area = await ken(['area', 'no/such', '--repo', root], NO_KEN_VARIABLES)
+	assert.deepEqual([area.code, area.stdout], [2, ''], 'no list to send a model')
+	assert.match(area.stderr, /no\/such/)
+
+	const real = await ken(['layout', '--within', 'app.py', '--repo', root], NO_KEN_VARIABLES)
+	assert.equal(real.code, 0, real.stderr)
+})
+
 test('ken refuses to start without a model, and says what to set', async () => {
 	const cases: { env: Record<string, string | undefined>; names: string[]; secret?: string }[] = [
 		{ env: NO_KEN_VARIABLES, names: ['KEN_MODEL', 'KEN_BASE_URL', 'KEN_API_KEY_ENV'] },

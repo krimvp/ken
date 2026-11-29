@@ -20,6 +20,13 @@ export async function printLayout(directory: string, raw: RawAsk, json: boolean)
 	const { sources } = opened
 	const read = await readLayoutAsk(sources, raw, new Date())
 	if (read.kind !== 'ok') return refuse(read.message)
+	// A path that is neither at the commit shown nor in the change laid over it is a typing mistake. The layout would
+	// show it as a box of 0 files.
+	const { at, within, change } = read.ask
+	const ends = [at, ...(change ? [change.range.head] : [])]
+	const ids = await Promise.all(ends.map((commit) => sources.repo.objectIds(commit, within)))
+	const missing = within.find((_, index) => ids.every((found) => found[index] === null))
+	if (missing !== undefined) return refuse(`There is no ${missing} in the project at ${short(at)}.`)
 	const look = await lookAtLayout(sources, read.ask, new Date())
 	process.stdout.write(json ? `${JSON.stringify(look, null, 2)}\n` : layoutText(look))
 	return 0
