@@ -268,6 +268,8 @@ export async function checkEntry(
 		case 'layout': {
 			const checked = await checkLayout(repo, draft, { where: 'the layout', needsAbout: false }, signal)
 			if (checked.kind === 'refused') return checked
+			// The record holds only what passed, so it takes no layout with an arrow that does not.
+			if (checked.leftOut.length > 0) return { kind: 'refused', problems: checked.leftOut }
 			entry = checked.layout
 			break
 		}

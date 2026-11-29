@@ -1,6 +1,7 @@
 // The Processes page shows a saved drawing as lanes, steps on the map, or an ordered list of messages.
 import { rowHtml } from '../brief/brief.js'
 import { partId, processId, readConcept, stepId } from '../brief/concept-id.js'
+import { jobLineHtml, live, sentenceOf } from '../jobs/jobs.js'
 import { levelLabel } from '../level/level-state.js'
 import { partClass } from '../project/part-colours.js'
 import { placeParts } from '../project/parts-picture.js'
@@ -144,19 +145,30 @@ function workingHtml(run, env) {
 	return `<div class="k-proc-empty" role="status"><span class="k-spin" aria-hidden="true"></span><h2>ken's model is drawing "${esc(run.text)}"</h2><p class="k-muted k-num k-clock">${Math.round(env.seconds)} s so far, ${count(tools, 'action', 'actions')}</p><button class="k-btn is-quiet" data-act="stop" data-key="proc-stop">Stop</button></div>`
 }
 
+// A drawing ken started by itself, as the queue tells it: the main process, on a first open.
+function queuedHtml(job) {
+	return `<div class="k-proc-empty" role="status"><h2>${prose(sentenceOf(job))}</h2>${jobLineHtml(job, 'drawing it')}<p class="k-muted">ken started this by itself. The drawing shows here when it is done.</p><button class="k-btn is-quiet" data-act="job-stop" data-job="${esc(job.key)}" data-key="proc-job-stop">Stop</button></div>`
+}
+
 // procs is the page's state: { list, offers, at, view, problem }. look is the top level, for the parts' colours,
 // levels and the map. text is the reader's preference until they pick a view.
 export function processesPageHtml({ procs, look, home, text, env }) {
 	if (procs.list === null)
 		return '<div class="k-procs-page"><p class="k-home-line" role="status">Reading the drawn processes.</p></div>'
-	const offers = procs.offers.length > 0 ? procs.offers : FIXED_OFFERS
+	// A process that is drawn is in the gallery, so it is not offered again.
+	const offers = (procs.offers.length > 0 ? procs.offers : FIXED_OFFERS).filter(
+		(text) => !procs.list.some((process) => process.name === text),
+	)
 	const run = env.running?.onHome?.kind === 'draw' ? env.running.onHome : null
 	const process = procs.list.find((each) => each.id === procs.at) ?? null
 	const draw = drawHtml(procs, offers, env.off)
 	if (procs.list.length === 0) {
+		const queued = (env.jobs ?? []).find((job) => job.kind === 'process' && live(job))
 		const empty = run
 			? workingHtml(run, env)
-			: `<div class="k-proc-empty">${icon('processes')}<h2>ken has not drawn a process yet</h2><p>A process is one path through the parts, step by step, each step on the lines of code it rests on. Pick one ken offers, or say what to draw.</p></div>`
+			: queued
+				? queuedHtml(queued)
+				: `<div class="k-proc-empty">${icon('processes')}<h2>ken has not drawn a process yet</h2><p>A process is one path through the parts, step by step, each step on the lines of code it rests on. Pick one ken offers, or say what to draw.</p></div>`
 		return `<div class="k-procs-page is-empty"><section class="k-tile k-proc-big">${empty}</section>${draw}</div>`
 	}
 	const selected = procs.view ?? (text === 'words' ? 'text' : 'lanes')

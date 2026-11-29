@@ -319,12 +319,14 @@
 	display: flex;
 	align-items: center;
 	gap: 7px;
-	max-width: calc(100% - 24px);
-	height: 32px;
+	/* The layout gives the label the width of its name at full size, as --w. Zoomed out the name is larger by the
+	   same share as its font, so the label is too, up to the frame's own width. */
+	width: min(calc(var(--w) * clamp(1, calc(0.615 * var(--inv)), 1.436)), calc(100% - 24px));
+	min-height: 32px;
 	padding: 0 8px;
 	border-radius: 9px;
 	color: var(--k-ink);
-	font-size: 19.5px;
+	font-size: min(max(19.5px, calc(12px * var(--inv))), 28px);
 	font-weight: 700;
 	white-space: nowrap;
 	cursor: pointer;
@@ -402,7 +404,9 @@
 	stroke-width: 5;
 }
 
-.k-canvas.layer-processes .k-rt-line:not(.is-lit, .is-tie) {
+/* The other lines step back only where the process lights one: on a drawing it lights none of, such as "In its
+   world", every line would step back and none could be read. */
+.k-canvas.layer-processes:has(.k-rt-line.is-lit) .k-rt-line:not(.is-lit, .is-tie) {
 	opacity: 0.3;
 }
 
@@ -455,7 +459,7 @@
 	border-color: var(--k-brand);
 }
 
-.k-canvas.layer-processes .k-rt-label:not(.is-lit) {
+.k-canvas.layer-processes:has(.k-rt-line.is-lit) .k-rt-label:not(.is-lit) {
 	opacity: 0.45;
 }
 
@@ -520,10 +524,12 @@
 	height: 20px;
 }
 
+/* Zoomed out, a name keeps a size a reader can read, as on the drawing of the parts. The drawing of where a project
+   runs is wide, so it opens under half its size, and a name of 22 pixels was 9 on the screen. */
 .k-rt-name {
 	display: -webkit-box;
 	overflow: hidden;
-	font-size: 22px;
+	font-size: min(max(22px, calc(12.5px * var(--inv))), 28px);
 	font-weight: 750;
 	line-height: 1.15;
 	-webkit-box-orient: vertical;
@@ -565,9 +571,35 @@
 	display: none;
 }
 
+/* Zoomed far out, a block is its name: its icon, its mark and the way inside give their room to it, and a name of
+   four words takes three lines. */
+.is-tiny .k-rt-part :is(.k-blk-icon, .k-rt-foot, .k-rt-runs, .k-blk-in),
+.is-tiny :is(.k-rt-eyebrow, .k-rt-store-kind) {
+	display: none;
+}
+
+.is-tiny .k-rt-part .k-rt-face {
+	padding: 7px 10px;
+}
+
+.is-tiny .k-rt-name {
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
 .k-rt-part:is(.is-second, .is-solo) .k-rt-name {
+	font-size: min(max(22px, calc(12.5px * var(--inv))), 25px);
 	-webkit-line-clamp: 1;
 	line-clamp: 1;
+}
+
+.is-tiny .k-rt-part:is(.is-second, .is-solo) .k-rt-name {
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.is-tiny .k-rt-part.is-second .k-rt-face {
+	padding: 3px 8px;
 }
 
 .is-second .k-blk-icon {
@@ -602,6 +634,11 @@
 
 .k-rt-part:has(.k-blk-in) .k-rt-head {
 	padding-right: 40px;
+}
+
+/* Zoomed far out the way inside is not shown, so the name has its room. */
+.is-tiny .k-rt-part:has(.k-blk-in) .k-rt-head {
+	padding-right: 4px;
 }
 .k-rt-foot .k-rt-words {
 	overflow: hidden;
@@ -697,7 +734,12 @@
 }
 
 .k-rt-store-name {
-	font-size: 21px;
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	font-size: min(max(21px, calc(12.5px * var(--inv))), 25px);
 	font-weight: 750;
 	line-height: 1.15;
 }
@@ -858,13 +900,23 @@
 	text-transform: uppercase;
 }
 
+/* Zoomed out, an outside system is its name, which is larger there. */
+.is-far .k-rt-eyebrow {
+	display: none;
+}
+
 .k-arch .k-rt-eyebrow .k-i {
 	width: 13px;
 	height: 13px;
 }
 
 .k-rt-out-name {
-	font-size: 21px;
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	font-size: min(max(21px, calc(12.5px * var(--inv))), 28px);
 	font-weight: 750;
 	line-height: 1.15;
 }

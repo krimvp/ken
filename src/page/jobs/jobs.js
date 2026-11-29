@@ -57,6 +57,12 @@ function stateHtml(job) {
 
 // A job ken started by itself that the reader stopped, or that ended with nothing, and that ken will not try again by
 // itself: the reader can start it again.
+// What the server says of a job the reader stopped.
+export const STOPPED = 'You stopped it.'
+
+// A job that ended with nothing by itself: the model made nothing, or the endpoint failed. Not one the reader stopped.
+export const madeNothing = (job) => job.state.kind === 'failed' && Boolean(job.reason) && job.reason !== STOPPED
+
 export const canStartAgain = (job) => job.by === 'ken' && job.state.kind === 'failed' && job.retryIn == null
 
 // Whether a job that ended is the last of its thing: no later job for the same thing waits, runs or ended.
@@ -78,6 +84,8 @@ export function jobsLineHtml(jobs) {
 	if (jobs.list.length === 0 && !jobs.open) return ''
 	const busy = running.length + waiting > 0
 	const retry = Math.min(...ended.map((job) => job.retryIn ?? Number.POSITIVE_INFINITY))
+	// A run that failed and that ken will not try again by itself: the reader should know to open the list.
+	const lost = ended.filter((job) => canStartAgain(job) && madeNothing(job) && latest(jobs.list, job)).length
 	const now =
 		running.length > 0
 			? sentenceOf(running[0])
@@ -85,7 +93,9 @@ export function jobsLineHtml(jobs) {
 				? 'ken is about to read more.'
 				: Number.isFinite(retry)
 					? `ken is done for now. It tries again in ${aboutTime(retry)}.`
-					: 'ken is done.'
+					: lost > 0
+						? `ken is done. ${count(lost, 'run', 'runs')} made nothing.`
+						: 'ken is done.'
 	// The runs left count the one under way, as the canvas counts the parts ken is explaining.
 	const seconds = busy ? jobs.left?.seconds : null
 	const rest = busy

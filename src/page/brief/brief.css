@@ -291,16 +291,45 @@
 	line-height: 1.3;
 }
 
+/* The sentence that explains the line is read, not skimmed, so it has the ink of the text around it. */
 .k-point-more {
-	margin-top: 2px;
-	color: var(--k-muted);
-	font-size: 14.5px;
+	margin-top: 3px;
+	font-size: 15px;
+	line-height: 1.45;
 }
 
 .k-point-long {
-	margin-top: 5px;
+	margin-top: 6px;
+	color: var(--k-muted);
 	font-size: 14.5px;
 	line-height: 1.5;
+}
+
+.k-point-long > * + * {
+	margin-top: 6px;
+}
+
+.k .k-point-long :is(ul, ol) {
+	display: grid;
+	gap: 3px;
+	padding-left: 20px;
+	list-style: disc;
+}
+
+.k .k-point-long ol {
+	list-style: decimal;
+}
+
+/* The concept a text is about, which ken's model marks. In a line that is bold already it gets a band of the part's
+   colour under it; in a sentence it is bold in full ink. */
+.k-brief strong {
+	color: var(--k-ink);
+	font-weight: 700;
+}
+
+.k-point-line strong {
+	font-weight: inherit;
+	background: linear-gradient(transparent 62%, color-mix(in srgb, var(--k-pc, var(--k-brand)) 45%, transparent) 62%);
 }
 
 .k .k-point-ref {

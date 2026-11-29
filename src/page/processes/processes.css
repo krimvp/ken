@@ -279,7 +279,8 @@
 	overflow-wrap: normal;
 	hyphens: none;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
+	/* A step is one short sentence, so it shows whole. */
+	-webkit-line-clamp: 7;
 }
 
 .k-step-n {

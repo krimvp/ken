@@ -146,7 +146,7 @@ export function decisionMark(decision: Decision): string {
 function quoted(quote: VerifiedQuote): string[] {
 	const span =
 		quote.startLine === quote.endLine ? `line ${quote.startLine}` : `lines ${quote.startLine}-${quote.endLine}`
-	const rows = quote.text.split('\n').map((text, offset) => `${String(quote.startLine + offset).padStart(6)}\t${text}`)
+	const rows = quote.text.split('\n').map((text, offset) => `${String(quote.startLine + offset).padStart(6)}|${text}`)
 	return [`  quote ${sourceOf(quote)}, ${span}:`, ...rows]
 }
 

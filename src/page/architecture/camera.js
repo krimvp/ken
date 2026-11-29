@@ -3,9 +3,14 @@
 // it on a press. When a brief opens beside the canvas, the camera fits the level into the room that is left. A block
 // the keyboard moves to is brought into view. The camera is { x, y, z }: a point of the canvas's own units shows at
 // x + z times it.
+import { fitWords } from '../shell/fit-words.js'
+
 const ZOOM = { least: 0.25, most: 2.5, step: 1.25 }
 // Room the camera leaves at the sides of a fitted level, and between it and what floats over the canvas.
 const ROOM = { side: 28, narrowSide: 14, clear: 12 }
+const EASE_MS = 260
+const EASING = 'cubic-bezier(0.2, 0.7, 0.2, 1)'
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const NARROW = 700
 // Under FAR a block has no room for the line of its job, and under TINY words on the canvas would be too small to
 // read, so a block keeps its name and its mark.
@@ -50,6 +55,12 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		world.style.setProperty('--inv', String(1 / z))
 		el.classList.toggle('is-far', z < FAR)
 		el.classList.toggle('is-tiny', z < TINY)
+		// A name grows against its block as the drawing is zoomed out, so how many of its words fit changes with it.
+		const size = `${Math.round(Math.min(Math.max(22, 12.5 / z), 28))} ${z < FAR} ${z < TINY}`
+		if (el.dataset.nameSize !== size) {
+			el.dataset.nameSize = size
+			fitWords(el)
+		}
 		const label = el.querySelector('#arch-zoom')
 		if (label) label.textContent = `${Math.round(z * 100)}%`
 		const seen = el.querySelector('#arch-mm-view')
@@ -87,6 +98,20 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		arch.cam = fitted(worldBox(), view(), band())
 		arch.moved = false
 		apply()
+	}
+
+	// A move the page makes by itself, such as the fit when a brief opens beside the canvas, eases from where the
+	// drawing stood, given as from. A drag or the wheel follows the hand, so neither eases.
+	function ease(from) {
+		const world = canvas()?.querySelector('#arch-world')
+		const { x, y, z } = arch.cam
+		if (!world || still() || (from.x === x && from.y === y && from.z === z)) return
+		const at = (cam) => `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`
+		// A second move while the first still runs starts from where the drawing is now.
+		const running = world.getAnimations()
+		const start = running.length > 0 ? getComputedStyle(world).transform : at(from)
+		for (const each of running) each.cancel()
+		world.animate([{ transform: start }, { transform: at(arch.cam) }], { duration: EASE_MS, easing: EASING })
 	}
 
 	// Where the band clear of what floats over the canvas starts, which grows when a layer adds a row of its own.
@@ -138,8 +163,9 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 	}
 
 	function zoomBy(steps) {
-		const room = view()
+		const [room, from] = [view(), arch.cam]
 		zoomAt(ZOOM.step ** steps, room.w / 2, room.h / 2)
+		ease(from)
 	}
 
 	function panBy(dx, dy) {
@@ -161,6 +187,11 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		if (dx !== 0 || dy !== 0) panBy(dx, dy)
 	}
 
+	// The hand takes over from an ease that still runs: while it ran, the drawing would not follow a drag or the wheel.
+	const settle = () => {
+		for (const each of canvas()?.querySelector('#arch-world')?.getAnimations() ?? []) each.cancel()
+	}
+
 	let drag = null
 	page.addEventListener('pointerdown', (event) => {
 		const el = canvas()
@@ -175,6 +206,7 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y]
 		if (!drag.moved && Math.hypot(dx, dy) < DRAG) return
 		drag.moved = true
+		settle()
 		canvas()?.classList.add('is-dragging')
 		arch.cam = { ...drag.cam, x: drag.cam.x + dx, y: drag.cam.y + dy }
 		arch.moved = true
@@ -197,6 +229,7 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 			const el = canvas()
 			if (!el || !event.target.closest('#arch-canvas') || event.target.closest('.k-float')) return
 			event.preventDefault()
+			settle()
 			const frame = el.getBoundingClientRect()
 			zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - frame.left, event.clientY - frame.top)
 		},
@@ -216,11 +249,12 @@ export function canvasCamera(page, arch, drawer, zoomed = () => {}) {
 		const scale = Math.max(vw / box.width, vh / box.height)
 		const px = vx + vw / 2 + (event.clientX - box.left - box.width / 2) * scale
 		const py = vy + vh / 2 + (event.clientY - box.top - box.height / 2) * scale
-		const room = view()
+		const [room, from] = [view(), arch.cam]
 		arch.cam = { ...arch.cam, x: room.w / 2 - px * arch.cam.z, y: room.h / 2 - py * arch.cam.z }
 		arch.moved = true
 		apply()
+		ease(from)
 	}
 
-	return { apply, fit, show, zoomBy, panBy, clearTop }
+	return { apply, fit, show, ease, zoomBy, panBy, clearTop }
 }

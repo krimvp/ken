@@ -13,7 +13,17 @@ import { partClass, partOfFile } from '../project/part-colours.js'
 import { placeParts } from '../project/parts-picture.js'
 import { icon, KIND_ICONS, levelMark } from '../shell/icons.js'
 import { readPlace, writePlace } from '../shell/place.js'
-import { codeLines, count, esc, lineSpan, prose, quoteBody, quoteSource, RUN_COST } from '../views/format.js'
+import {
+	codeLines,
+	count,
+	esc,
+	lineSpan,
+	prose,
+	proseBlocks,
+	quoteBody,
+	quoteSource,
+	RUN_COST,
+} from '../views/format.js'
 import { readConcept } from './concept-id.js'
 import { drawingHtml } from './drawings.js'
 import {
@@ -160,7 +170,7 @@ function pointHtml(point, i, ui) {
 		<div class="k-point-words">
 			<p class="k-point-line">${prose(point.line)}</p>
 			${point.more ? `<p class="k-point-more">${prose(point.more)}</p>` : ''}
-			${point.long ? `<p class="k-point-long">${prose(point.long)}</p>` : ''}
+			${point.long ? `<div class="k-point-long">${proseBlocks(point.long).join('')}</div>` : ''}
 			${ref}
 			${open ? `<div class="k-quotes">${quotesHtml(point.quotes)}</div>` : ''}
 		</div>
@@ -175,8 +185,9 @@ function explainHtml(brief, env, ui) {
 	const what = brief.kind === 'question' ? 'answered this' : 'explained this'
 	if (job && !brief.staleFiles) {
 		const reading = jobLineHtml(job, brief.kind === 'question' ? 'answering this' : 'reading this part')
+		// The run next in line starts by itself, so only one further back is offered a way ahead.
 		const act =
-			job.state.kind === 'waiting'
+			job.state.kind === 'waiting' && job.place > 1
 				? `<button class="k-btn is-quiet k-run-btn" data-act="brief-explain" data-key="brief-explain"${env.off ? ' disabled' : ''}><span>${brief.kind === 'question' ? 'Answer now' : 'Explain now'}</span><small>It goes first</small></button>`
 				: job.by === 'reader'
 					? `<button class="k-link" data-act="job-stop" data-job="${esc(job.key)}" data-key="brief-stop">Stop</button>`
@@ -220,7 +231,7 @@ function workingHtml(run, env) {
 	return `<div class="k-unexplained" role="status"><p><span class="k-spin" aria-hidden="true"></span> <b>${DOING[run.kind][1]}.</b></p><p class="k-muted k-num k-clock">${Math.round(env.seconds)} s so far, ${count(tools, 'action', 'actions')}</p>${newest ? `<p class="k-muted k-working-step">${prose(newest)}</p>` : ''}<button class="k-link" data-act="stop" data-key="brief-stop">Stop</button></div>`
 }
 
-function mainHtml(brief, { ui, env, prefs, look, views, inner, runtime, home }) {
+function mainHtml(brief, { ui, env, prefs, look, views, inner, home }) {
 	const texts = Object.entries(TEXTS).map(
 		([text, name]) =>
 			`<button data-act="pref-text" data-text="${text}" data-key="brief-text-${text}" aria-pressed="${prefs.text === text}">${name}</button>`,
@@ -271,7 +282,7 @@ function mainHtml(brief, { ui, env, prefs, look, views, inner, runtime, home }) 
 		: `<span class="k-kind">${icon(KIND_ICONS[brief.kind] ?? 'term')}${KINDS[brief.kind] ?? 'Concept'}</span>`
 	return `<div class="k-brief-top">
 			${kind}
-			<span class="k-min">${icon('clock')}<span class="k-num">${brief.minutes}</span> min</span>
+			${brief.explained === false ? '' : `<span class="k-min">${icon('clock')}<span class="k-num">${brief.minutes}</span> min</span>`}
 			<span class="k-seg k-text-seg" role="group" aria-label="How much text">${texts.join('')}</span>
 		</div>
 		<h2 class="k-brief-name" id="brief-name" tabindex="-1"><span class="k-sw"></span><span>${prose(brief.name)}</span></h2>
@@ -281,9 +292,10 @@ function mainHtml(brief, { ui, env, prefs, look, views, inner, runtime, home }) 
 		${brief.note ? `<p class="k-brief-note"><span class="k-eyebrow">What the record says it means</span>${prose(brief.note)}</p>` : ''}
 		${about}
 		${
-			// Opened from "Where it runs", the picture is that drawing in small, with the brief's own thing lit.
-			isViewKind(brief.kind) || (runtime && brief.kind === 'part')
-				? `${runtimePicture(views, brief.id, partClass) || pictureHtml(brief, look)}${isViewKind(brief.kind) ? viewMainHtml(brief, views) : ''}`
+			// A frame, a store or an outside system has its place only on the drawing of where the project runs, so its
+			// picture is that drawing in small. A part keeps the map of the parts, whose names a reader can read at that size.
+			isViewKind(brief.kind)
+				? `${runtimePicture(views, brief.id, partClass) || pictureHtml(brief, look)}${viewMainHtml(brief, views)}`
 				: pictureHtml(brief, look)
 		}
 		${brief.html ?? ''}

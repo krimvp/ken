@@ -54,7 +54,7 @@ test('log without base lists the main line newest first, gives a merge the range
 	assert.equal(filesAfter(branchTwo)?.trim(), 'c.ts', 'each commit in a range shows the files it changed')
 	assert.equal(filesAfter(branchOne)?.trim(), 'b.ts')
 	assert.ok(
-		range.includes('  message:\n     1\tfeat: the branch adds b\n     2\t\n     3\tB comes first, since c needs it.'),
+		range.includes('  message:\n     1|feat: the branch adds b\n     2|\n     3|B comes first, since c needs it.'),
 		`a commit with a body shows its whole message, numbered from the subject: ${range}`,
 	)
 })

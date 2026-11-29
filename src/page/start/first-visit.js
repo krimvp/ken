@@ -3,7 +3,7 @@
 // on the project, its parts and the main process, in the same place. For a reader who has been here before it is
 // smaller: the quote shorter, fewer facts, and the model's line with the main process in place of the parts.
 import { partId } from '../brief/concept-id.js'
-import { jobLineHtml, live } from '../jobs/jobs.js'
+import { jobLineHtml, live, madeNothing } from '../jobs/jobs.js'
 import { partClass } from '../project/part-colours.js'
 import { icon } from '../shell/icons.js'
 import { count, esc, prose } from '../views/format.js'
@@ -78,7 +78,7 @@ function factsHtml(first, small) {
 	const lately =
 		activity.commits === 0
 			? `No commits in the last ${activity.days} days${activity.last ? `. The newest is from ${ago(activity.last)}` : ''}.`
-			: `${count(activity.commits, 'commit', 'commits')} in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
+			: `${count(activity.commits, 'commit or merge', 'commits and merges')} landed on the main branch in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
 	return `<dl class="k-first-facts">
 		<div><dt>Size</dt><dd>${count(size.files, 'file', 'files')}, ${count(size.lines, 'line', 'lines')}</dd></div>
 		${languagesHtml(first.languages, small ? 2 : SHOWN_LANGUAGES)}${entriesHtml(first.entries, small ? 2 : SHOWN_ENTRIES)}${deployed}
@@ -90,7 +90,7 @@ function factsHtml(first, small) {
 const endedLine = (ended) =>
 	ended.outcome === 'stopped'
 		? ' You stopped the last run.'
-		: ` The last run named nothing${ended.error ? `: ${esc(ended.error)}` : '.'}`
+		: ` The last run named nothing${ended.error ? `: ${esc(ended.error.replace(/[.]$/, ''))}.` : '.'}`
 
 // What ken does next, by the state of the run that names the parts: one the reader pressed, or the job ken started by
 // itself when the project was first opened.
@@ -111,6 +111,10 @@ function nextHtml({ look, env, home }) {
 		return `<div class="k-first-next is-running" role="status"><span class="k-spin" aria-hidden="true"></span><p>${reading} ${when} ken started this by itself, since you opened the project for the first time. You can use the pages meanwhile.</p>${stop}</div>`
 	}
 	if (env.model?.kind !== 'ok') {
+		// A setting that is given and does not work has its own reason, which "give ken a model" would hide.
+		if (env.model?.missing?.length === 0 && env.model.message) {
+			return `<div class="k-first-next"><p><b>ken cannot use the model you set.</b> ${esc(env.model.message)} Until it can, this is what plain code found in git.</p></div>`
+		}
 		const example = env.model?.example
 			? ` For example, start it with <code>${esc(env.model.example)} ken open</code>.`
 			: ''
@@ -118,8 +122,14 @@ function nextHtml({ look, env, home }) {
 	}
 	const why = env.off ? esc(env.off) : `One run of ken's model, ${NAMING_TAKES}.`
 	const where = look.boxes.length > 0 ? ' Until then the Architecture page shows the folders.' : ''
-	const ended = home.ended?.kind === 'nothing' ? endedLine(home.ended) : ''
-	return `<div class="k-first-next"><p><b>ken's model has not named the main parts yet.</b>${ended}${where}</p><button class="k-btn" data-act="first-name" data-key="first-name"${env.off ? ' disabled' : ''}>Ask ken to name them</button><span class="k-muted">${why}</span></div>`
+	// The run ken started by itself on the first open ends as a job, which failed or was stopped.
+	const tried = env.jobs?.findLast((each) => each.key === NAMING_JOB && each.state.kind === 'failed')
+	const last =
+		home.ended?.kind === 'nothing'
+			? home.ended
+			: tried && { outcome: madeNothing(tried) ? 'failed' : 'stopped', error: tried.reason }
+	const ended = last ? endedLine(last) : ''
+	return `<div class="k-first-next"><p><b>ken's model has not named the main parts yet.</b>${ended}${where}</p><button class="k-btn" data-act="first-name" data-key="first-name"${env.off ? ' disabled' : ''}>${last ? 'Try again' : 'Ask ken to name them'}</button><span class="k-muted">${why}</span></div>`
 }
 
 // The main process: a drawn one as a route through its parts, or else the one ken's model named, offered to draw.
@@ -137,8 +147,11 @@ function processHtml({ look, concepts, briefOf, env, routeHtml }) {
 	if (drawing) {
 		return `<div class="k-first-flow"><p>The main process, as ken's model named it: <b>${prose(flow)}</b>.</p>${jobLineHtml(drawing, 'drawing it')}</div>`
 	}
-	const cost = env.off ? esc(env.off) : "One run of ken's model."
-	return `<p class="k-first-flow">The main process, as ken's model named it: <b>${prose(flow)}</b>. <button class="k-link" data-act="first-draw" data-key="first-draw"${env.off ? ' disabled' : ''}>Draw it</button> <span class="k-muted">${cost}</span></p>`
+	// With no run to start, the reason stands alone: after a dead "Draw it" the two read as one sentence.
+	const draw = env.off
+		? `<span class="k-muted">${esc(env.off)}</span>`
+		: `<button class="k-link" data-act="first-draw" data-key="first-draw">Draw it</button> <span class="k-muted">One run of ken's model.</span>`
+	return `<p class="k-first-flow">The main process, as ken's model named it: <b>${prose(flow)}</b>. ${draw}</p>`
 }
 
 // view is the Home's view, with first as GET /api/first-look sends it and env as the page's. mapHtml draws the parts
@@ -154,10 +167,13 @@ export function firstVisitHtml(view, { mapHtml, routeHtml }) {
 			: small
 				? `<div class="k-first-named">${line()}</div>`
 				: `<div class="k-first-named"><div class="k-first-map">${mapHtml(look, { lit: [], key: 'first-map' })}</div>${line()}<button class="k-btn is-big" data-act="go-page" data-page="architecture" data-key="first-primary">See how it works${icon('right')}</button></div>`
+	// Once ken's model has named the parts, its picture, its line and the way in come first, and the project's own
+	// words and the facts follow in their short form: the two say the same thing, and the reader came for the picture.
+	const lead = Boolean(look?.named) && !small
 	const read = first?.kind === 'ok'
-	const facts = read ? factsHtml(first.look, small) : ''
+	const facts = read ? factsHtml(first.look, small || lead) : ''
 	const words = read
 		? wordsHtml(first.look, project)
 		: `<div class="k-first-words"><p class="k-eyebrow">What it is, in its own words</p><h2 id="first-title">${esc(project)}</h2><p class="k-first-none">${first?.kind === 'failed' ? `ken could not read it. ${esc(first.message)}` : 'Reading the README and the manifests.'}</p></div>`
-	return `<section class="k-tile k-first${small ? ' is-small' : ''}" aria-labelledby="first-title">${words}${facts}${said}</section>`
+	return `<section class="k-tile k-first${small ? ' is-small' : ''}${lead ? ' is-named' : ''}" aria-labelledby="first-title">${lead ? said : ''}${words}${facts}${lead ? '' : said}</section>`
 }

@@ -33,6 +33,8 @@ export const freshBrief = () => ({
 
 // app is the page: its state, render, post, send, the store of briefs, and home, the actions of the views from
 // before the pages, which read the level again and tell ken what the reader looked at.
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export function briefActions(app) {
 	const { state, render, post, send, briefs } = app
 	const ui = state.brief
@@ -128,7 +130,6 @@ export function briefActions(app) {
 				look: lookOf(ui.id),
 				inner: ui.inner ?? null,
 				views: state.shell.top?.look?.views ?? null,
-				runtime: state.shell.page === 'architecture' && state.arch.shown === 'runtime',
 			}),
 		)
 		const name = drawer.querySelector('#brief-name')
@@ -138,8 +139,22 @@ export function briefActions(app) {
 		}
 		if (!changed) return
 		const body = drawer.querySelector('#brief-scroll')
-		if (body && drawer.dataset.shown === `${ui.id} ${ui.on}`) body.scrollTop = scroll
-		drawer.dataset.shown = `${ui.id} ${ui.on}`
+		const showing = `${ui.id} ${ui.on}`
+		if (body && drawer.dataset.shown === showing) body.scrollTop = scroll
+		// Another brief in the drawer that is open comes up from just below, so the reader sees that it changed.
+		else if (body && drawer.dataset.shown && !still()) {
+			body.animate(
+				[
+					{ opacity: 0, translate: '0 8px' },
+					{ opacity: 1, translate: '0 0' },
+				],
+				{
+					duration: 180,
+					easing: 'ease-out',
+				},
+			)
+		}
+		drawer.dataset.shown = showing
 		const box = drawer.querySelector('#brief-ask-text')
 		if (box) box.value = typed
 	}

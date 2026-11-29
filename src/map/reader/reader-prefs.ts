@@ -11,14 +11,15 @@ export type TextPref = (typeof TEXT_PREFS)[number]
 
 export type Prefs = { text: TextPref }
 
-// ken is built for a reader who thinks in pictures, so that is the choice until they make one.
-const UNSET: Prefs = { text: 'pictures' }
+// The owner thinks in pictures and asked on 2026-11-28 for explanations in prose beside them, so until a reader
+// chooses, each drawing has its line and the sentence that explains it.
+const UNSET: Prefs = { text: 'balanced' }
 
 const TOLD: Record<TextPref, string> = {
 	pictures:
 		'The reader takes things in as pictures first: they look at a drawing and read one short line before any paragraph. Lead with the short line, and keep every sentence short and literal.',
 	balanced:
-		'The reader wants pictures and words in balance: a short line first, then one sentence that says it in full.',
+		'The reader wants pictures and words in balance: a short line first, then one sentence that explains it. They read both, so make the sentence say how or why, not the line again.',
 	words:
 		'The reader wants more words: after the short line they read the full telling, so give it, in plain sentences.',
 }

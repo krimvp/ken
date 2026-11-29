@@ -4,6 +4,14 @@ import type { Paint } from './print-reply.ts'
 
 type Open = { number: number; points: number; terms: boolean; questions: string[] }
 
+// ken's model marks the concept a sentence is about as **bold**. The terminal shows it bold, without the asterisks.
+export function marked(text: string, paint: Paint): string {
+	return text.replace(/\*\*([^*]+)\*\*/g, (_, word: string) => paint('bold', word))
+}
+
+// A line the terminal prints bold as a whole keeps only its words.
+const unmarked = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, '$1')
+
 // A brief in the terminal, in the order the page shows it: its one line, its things to know by number, each with its
 // drawing named and the lines it rests on, then its terms, then the questions worth asking. The items of a reply come
 // one at a time, so the printer keeps the brief that is open and prints its questions when the next thing ends it.
@@ -23,9 +31,11 @@ export function briefPrinter(paint: Paint, other: (item: Item) => string) {
 		if (item.kind === 'step' && item.questions) {
 			const before = end()
 			open = { number: item.number, points: 0, terms: false, questions: item.questions }
-			return [...before, ...(before.length > 0 ? [''] : []), paint('bold', `Brief ${item.number}. ${item.text}`)].join(
-				'\n',
-			)
+			return [
+				...before,
+				...(before.length > 0 ? [''] : []),
+				paint('bold', `Brief ${item.number}. ${unmarked(item.text)}`),
+			].join('\n')
 		}
 		const mine = item.kind === 'card' && open !== null && item.step === open.number ? open : null
 		const lines = mine && item.kind === 'card' ? cardLines(item.card, mine) : null
@@ -49,10 +59,10 @@ export function briefPrinter(paint: Paint, other: (item: Item) => string) {
 			if (brief) brief.points += 1
 			const drawn = drawingText(drawing)
 			return [
-				paint('bold', `  ${brief ? `${brief.points}.` : '-'} ${line}`),
+				paint('bold', `  ${brief ? `${brief.points}.` : '-'} ${unmarked(line)}`),
 				...(drawn ? [paint('dim', `     ${drawn}`)] : []),
-				`     ${card.claim.text}`,
-				...(long === card.claim.text ? [] : [`     ${long}`]),
+				`     ${marked(card.claim.text, paint)}`,
+				...(long === card.claim.text ? [] : long.split('\n').map((each) => `     ${marked(each, paint)}`)),
 				`     ${paint('green', '[checked]')}`,
 				...quotes,
 			]
@@ -60,7 +70,7 @@ export function briefPrinter(paint: Paint, other: (item: Item) => string) {
 		if (card.kind !== 'topic' || !brief) return null
 		const head = brief.terms ? [] : [paint('bold', '  Terms')]
 		brief.terms = true
-		return [...head, `    ${card.topic.name}: ${card.topic.note}`, ...quotes]
+		return [...head, `    ${card.topic.name}: ${marked(card.topic.note, paint)}`, ...quotes]
 	}
 
 	return { format, end: () => end().join('\n') }

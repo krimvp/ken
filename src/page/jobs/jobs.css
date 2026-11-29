@@ -39,7 +39,8 @@
 	display: none;
 }
 
-/* With little room the count gives way first, so the sentence keeps its first words. */
+/* With little room the sentence is cut, never the count: "7 runs left, about 6 minutes" cut short reads as a
+   quota, and whole it says how long ken will be. */
 .k-jobs-now,
 .k-jobs-wait {
 	overflow: hidden;
@@ -53,7 +54,7 @@
 }
 
 .k-jobs-wait {
-	flex: 0 4 auto;
+	flex: none;
 	padding-left: 8px;
 	border-left: 1px solid var(--k-line);
 }

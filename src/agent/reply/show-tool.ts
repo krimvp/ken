@@ -289,6 +289,25 @@ export function showTool(
 					continue
 				}
 				current.shown.add(id)
+				if (card.kind === 'layout') {
+					// The level sent again, most often with an arrow fixed, takes the place of the one this reply showed before. The
+					// same level sent again unchanged never gets here, so it keeps its card.
+					const earlier = (item: Item) =>
+						item.kind === 'card' &&
+						item.card.kind === 'layout' &&
+						item.card.layout.within.join('\n') === card.layout.within.join('\n')
+					current.items = current.items.filter((item) => !earlier(item))
+					current.pending = current.pending.filter((item) => !earlier(item))
+				}
+				const leftOut = checked.leftOut ?? []
+				if (leftOut.length > 0) {
+					current.sentBack += 1
+					current.emit({ kind: 'step', step: { kind: 'sent-back', what: 'An arrow of the layout', problems: leftOut } })
+					lines.push(
+						`${where} is shown with its parts, without the arrows below. Send it again with them fixed only where the reader needs the arrow: no arrow is a guess.`,
+						...leftOut.map((problem) => `- ${problem}`),
+					)
+				}
 				if (card.kind === 'topic') known.push(card.topic.name)
 				passed[at] = card
 			}
@@ -382,10 +401,16 @@ async function showViews(
 	current.views = checked.views
 	const taken = itemIds(checked.views).filter((id) => !before.has(id))
 	if (taken.length > 0) lines.push(`Drawings: ken took ${taken.join(', ')}.`)
-	for (const { where, problems } of checked.sentBack) {
-		current.sentBack += 1
+	for (const { where, problems, waits } of checked.sentBack) {
+		if (!waits) current.sentBack += 1
 		current.emit({ kind: 'step', step: { kind: 'sent-back', what: where, problems } })
 		lines.push(`${where} sent back. The reader saw nothing of it.`, ...problems.map((p) => `- ${p}`))
+	}
+	// One item that fails takes with it every item that names it. Together those cost one, or a single bad quote
+	// would spend all the reply may send back.
+	if (checked.sentBack.some((each) => each.waits)) {
+		current.sentBack += 1
+		lines.push('An item that only names one ken did not take is fine as it is. Send it again with the item it names.')
 	}
 	return lines
 }
@@ -561,7 +586,7 @@ function layoutOf(raw: JsonObject, quoteOf: ReadQuote, problems: string[]): Layo
 		at: layout.optionalText('at'),
 		parts: listOf(raw.parts).map((each) => {
 			const part = readArgs(each, 'show part')
-			return { name: part.text('name'), job: part.text('job'), paths: texts(each.paths) }
+			return { name: part.name('name'), job: part.text('job'), paths: texts(each.paths) }
 		}),
 		arrows: optionalList(raw.arrows).map((each) => {
 			const arrow = readArgs(each, 'show arrow')
@@ -573,7 +598,7 @@ function layoutOf(raw: JsonObject, quoteOf: ReadQuote, problems: string[]): Layo
 				problems.push('An arrow between parts quotes a file of the project, never a saved session.')
 				return []
 			})
-			return { from: arrow.text('from'), to: arrow.text('to'), text: arrow.text('text'), quotes }
+			return { from: arrow.name('from'), to: arrow.name('to'), text: arrow.text('text'), quotes }
 		}),
 		about: layout.optionalText('about'),
 		flows: texts(raw.flows),
@@ -590,7 +615,7 @@ function stepOf(raw: JsonObject): { number: number; text: string } {
 function topicOf(raw: JsonObject, quoteOf: ReadQuote) {
 	const topic = readArgs(raw, 'show topic')
 	return {
-		name: topic.text('name'),
+		name: topic.name('name'),
 		quotes: listOf(raw.quotes).map(quoteOf),
 		note: topic.text('note'),
 		replaces: topic.optionalText('replaces') ?? null,
@@ -1045,7 +1070,7 @@ const LAYOUT_SCHEMA = {
 		},
 		arrows: {
 			type: 'array',
-			description: `At most ${LAYOUT_BOUNDS.arrows}: which part uses which, by the relation that matters when the code runs (calls, launches as its own process, reads the files of) before an import of types. Each rests on lines from a file of the part it starts at that name a folder or file of the part it ends at, as an import line does. A comment does not count. Leave out an arrow you cannot quote that way.`,
+			description: `At most ${LAYOUT_BOUNDS.arrows}: which part uses which, by the relation that matters when the code runs (calls, launches as its own process, reads the files of) before an import of types. Each rests on lines of code from a file of the part it starts at. One quote names a folder or file of the part it ends at, as an import line does, and a second may be the line that calls a name that import brings in. A comment does not count. Leave out an arrow you cannot quote that way.`,
 			items: {
 				type: 'object',
 				properties: {
@@ -1058,7 +1083,8 @@ const LAYOUT_SCHEMA = {
 					},
 					quotes: {
 						type: 'array',
-						description: "Each with path and text. A quote with no commit is read at the layout's at.",
+						description:
+							"Each with path and text. A quote with no commit is read at the layout's at. The import that names the other part, and the call the verb is about.",
 						items: QUOTE,
 					},
 				},

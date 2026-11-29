@@ -2,7 +2,7 @@ import { styleText } from 'node:util'
 import type { Card, ChatEvent, Cost, Item, Reply, Risk } from '../../agent/index.ts'
 import { when } from '../../follow-up/index.ts'
 import { type Decision, entryLine } from '../../record/index.ts'
-import { briefPrinter } from './print-brief.ts'
+import { briefPrinter, marked } from './print-brief.ts'
 import { formatDiagram, formatQuote } from './print-diagram.ts'
 
 export type Paint = (format: Parameters<typeof styleText>[0], text: string) => string
@@ -89,7 +89,7 @@ export function formatReply(reply: Reply, paint: Paint): string {
 }
 
 function formatItem(item: Item, paint: Paint): string {
-	if (item.kind === 'words') return item.text
+	if (item.kind === 'words') return marked(item.text, paint)
 	if (item.kind === 'step') return paint('bold', `Step ${item.number}. ${item.text}`)
 	return formatCard(item.card, paint)
 }

@@ -63,7 +63,8 @@ export type ViewsDraft = {
 	runtime: { frames: FrameDraft[]; things: ThingDraft[]; crossings: CrossingDraft[]; gaps: Gap[] } | null
 }
 
-export type SentBack = { where: string; problems: string[] }
+// waits is true for an item with no fault of its own, which only names an item ken did not take.
+export type SentBack = { where: string; problems: string[]; waits: boolean }
 export type ViewsCheck = { views: Views; sentBack: SentBack[] }
 
 const EMPTY: Views = { world: null, runtime: null }
@@ -85,6 +86,17 @@ export async function checkViews(
 		gaps: [...(held.runtime?.gaps ?? [])],
 	}
 	const sentBack: SentBack[] = []
+	// Every id this call sends. An item that names one of them which ken does not take waits for it. An id nobody
+	// sent is a mistake in the item itself.
+	const sentIds = new Set(
+		[
+			...(draft.world?.outside ?? []),
+			...(draft.world?.crossings ?? []),
+			...(draft.runtime?.frames ?? []),
+			...(draft.runtime?.things ?? []),
+			...(draft.runtime?.crossings ?? []),
+		].map((each) => each.id),
+	)
 	const ids = () =>
 		new Set(
 			[
@@ -119,12 +131,17 @@ export async function checkViews(
 		return [`its name "${name}" is the name of ${before.what}, so the two read as one thing. Give each its own name.`]
 	}
 
+	const refer = (item: { problems: string[]; needs: string[] }, what: string, id: string) =>
+		(sentIds.has(id) ? item.needs : item.problems).push(names(what, id))
+
 	// The checks every item gets: its id, how many of its kind there are, and its texts.
 	// unique is false for an outside thing, whose id is that of its outside system.
 	const start = (what: string, id: string, list: unknown[], most: number, unique = true) => {
 		const problems: string[] = []
+		const needs: string[] = []
 		const where = `${what} "${id}"`
-		if (unique && ids().has(id)) problems.push('another item has this id.')
+		if (unique && ids().has(id))
+			problems.push('another item has this id. One id names one item across both drawings, so give this one its own.')
 		if (!ID.test(id) || id.length > B.id) {
 			problems.push(
 				`its id must be ${B.id} characters at most of a to z, 0 to 9 and -, starting with a letter or digit.`,
@@ -138,12 +155,13 @@ export async function checkViews(
 			return value.trim()
 		}
 		const done = <T>(item: T, into: T[]) => {
-			if (problems.length > 0) sentBack.push({ where, problems: problems.map((problem) => `${where}: ${problem}`) })
+			const all = [...problems, ...needs].map((problem) => `${where}: ${problem}`)
+			if (all.length > 0) sentBack.push({ where, problems: all, waits: problems.length === 0 })
 			else into.push(item)
 		}
 		const quoted = (field: string, raw: GitQuote[], needed = true) =>
 			quotesOf(repo, field, raw, problems, needed, signal)
-		return { problems, text, done, quoted }
+		return { problems, needs, text, done, quoted }
 	}
 
 	for (const sent of draft.world?.outside ?? []) {
@@ -165,7 +183,7 @@ export async function checkViews(
 	}
 	for (const sent of draft.world?.crossings ?? []) {
 		const item = start('Crossing', sent.id, world.crossings, B.worldCrossings)
-		if (!outsideIds().has(sent.outside)) item.problems.push(names('outside', sent.outside))
+		if (!outsideIds().has(sent.outside)) refer(item, 'outside', sent.outside)
 		const crossing: WorldCrossing = {
 			id: sent.id,
 			outside: sent.outside,
@@ -181,7 +199,10 @@ export async function checkViews(
 	const frames: { sent: FrameDraft; frame: Frame; item: ReturnType<typeof start> }[] = []
 	for (const sent of draft.runtime?.frames ?? []) {
 		const item = start('Frame', sent.id, [...runtime.frames, ...frames], B.frames)
-		if (frames.some((each) => each.sent.id === sent.id)) item.problems.push('another item has this id.')
+		if (frames.some((each) => each.sent.id === sent.id))
+			item.problems.push(
+				'another item has this id. One id names one item across both drawings, so give this one its own.',
+			)
 		const sentBefore = frames.map((each) => ({
 			name: each.frame.name,
 			what: `the frame "${each.frame.id}"`,
@@ -215,20 +236,20 @@ export async function checkViews(
 			waiting.map((each) => each.frame),
 		)
 		const tree = 'Frames form a tree: give the outermost one no in.'
-		item.problems.push(
-			loop === null
-				? names('frame', frame.in ?? '')
-				: loop.length === 0
+		if (loop === null) refer(item, 'frame', frame.in ?? '')
+		else
+			item.problems.push(
+				loop.length === 0
 					? `it sits inside itself. ${tree}`
 					: `it sits inside ${loop.join(', ')}, which sit inside it. ${tree}`,
-		)
+			)
 		item.done(frame, runtime.frames)
 	}
 
 	for (const sent of draft.runtime?.things ?? []) {
 		const item = start('Thing', sent.id, runtime.things, B.things, sent.kind !== 'outside')
 		const frame = sent.frame
-		if (frame !== null && !frameIds().has(frame)) item.problems.push(names('frame', frame))
+		if (frame !== null && !frameIds().has(frame)) refer(item, 'frame', frame)
 		if (sent.kind === 'outside') {
 			if (!outsideIds().has(sent.id)) {
 				item.problems.push(
@@ -243,7 +264,8 @@ export async function checkViews(
 		if (sent.kind === 'part') {
 			const part = parts.find((name) => sameName(name, sent.part))
 			if (!part) {
-				item.problems.push(
+				// With no part named yet, the thing waits for the parts: its name may well be right.
+				;(parts.length === 0 ? item.needs : item.problems).push(
 					`it names the part "${sent.part}", which is not a part of the level. The parts are: ${parts.join(', ') || 'none yet'}.`,
 				)
 			}
@@ -277,7 +299,7 @@ export async function checkViews(
 
 	for (const sent of draft.runtime?.crossings ?? []) {
 		const item = start('Crossing', sent.id, runtime.crossings, B.crossings)
-		for (const end of [sent.from, sent.to]) if (!thingIds().has(end)) item.problems.push(names('thing', end))
+		for (const end of [sent.from, sent.to]) if (!thingIds().has(end)) refer(item, 'thing', end)
 		if (sent.from === sent.to) item.problems.push('it goes from a thing to itself.')
 		const text = item.text('text', sent.text, B.text)
 		const from = await item.quoted('its from side', sent.quotes.from, false)
@@ -306,7 +328,7 @@ export async function checkViews(
 	for (const sent of draft.runtime?.gaps ?? []) {
 		const item = start('Gap', sent.id, runtime.gaps, B.gaps)
 		const known = new Set([...frameIds(), ...thingIds(), ...outsideIds()])
-		if (!known.has(sent.on)) item.problems.push(names('frame, thing or outside system', sent.on))
+		if (!known.has(sent.on)) refer(item, 'frame, thing or outside system', sent.on)
 		item.done({ id: sent.id, on: sent.on, text: item.text('text', sent.text, B.gap) }, runtime.gaps)
 	}
 

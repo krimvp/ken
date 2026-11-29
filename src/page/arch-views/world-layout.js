@@ -72,15 +72,23 @@ export function worldLayout(world, parts) {
 			const s = sizes[k]
 			const x = across ? at : side === 'left' ? -GAP.side - s.w : w + GAP.side
 			const y = across ? (side === 'top' ? -GAP.row - s.h : h + GAP.row) : at
-			placed.push({ id: outside.id, outside, x, y, w: s.w, h: s.h })
+			placed.push({ id: outside.id, outside, side, x, y, w: s.w, h: s.h })
 			at += (across ? s.w : s.h) + GAP.between
 		})
 	}
 
 	const rectOf = new Map(placed.map((each) => [each.id, each]))
 	const crossings = world.crossings.filter((c) => rectOf.has(c.outside))
+	// A line to a thing above or below the project meets the project over that thing's middle, so it runs straight.
+	// Lines that share the project's side out come closer together than a label is wide, and their labels meet.
 	const asks = crossings.map((c) => {
-		return { from: { rect: rectOf.get(c.outside) }, to: { rect: project }, label: labelOf(crossingWords(c), 18) }
+		const rect = rectOf.get(c.outside)
+		const across = rect.side === 'top' || rect.side === 'bottom'
+		const same = crossings.filter((other) => other.outside === c.outside)
+		const spread = (same.indexOf(c) - (same.length - 1) / 2) * 0.05
+		const at = Math.min(0.94, Math.max(0.06, (rect.x + rect.w / 2) / w + spread))
+		const to = across ? { rect: project, side: rect.side, at } : { rect: project }
+		return { from: { rect }, to, label: labelOf(crossingWords(c), 18) }
 	})
 	const routes = routeLines([project, ...placed], [], asks)
 	const lines = routes.map((route, i) => ({

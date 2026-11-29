@@ -878,3 +878,53 @@ body {
 		max-height: calc(100dvh - var(--k-foot) - 20px);
 	}
 }
+
+/* Motion. A page and the drawer ease in where they appear, and what can be pressed answers the pointer, so a move
+   from one place to the next reads as one page changing and not as a new page. A reader who asked for less motion
+   gets none of it. */
+@media (prefers-reduced-motion: no-preference) {
+	.k-pg:not([hidden]) {
+		animation: k-page-in 180ms ease-out;
+	}
+
+	.k-brief:not([hidden]),
+	.k-settings:not([hidden]) {
+		animation: k-drawer-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+	}
+
+	.k :is(button, a, input, textarea) {
+		transition:
+			background-color 120ms ease,
+			border-color 120ms ease,
+			color 120ms ease,
+			box-shadow 120ms ease,
+			opacity 120ms ease;
+	}
+
+	.k :is(.k-btn, .k-chip, .k-offer, .k-rail-btn, .k-way):active {
+		translate: 0 1px;
+	}
+}
+
+/* Opacity alone on a page: a transform would move the bars that float over the canvas with it. */
+@keyframes k-page-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes k-drawer-in {
+	from {
+		opacity: 0;
+		translate: 24px 0;
+	}
+}
+
+@media (max-width: 760px) {
+	@keyframes k-drawer-in {
+		from {
+			opacity: 0;
+			translate: 0 24px;
+		}
+	}
+}

@@ -345,8 +345,9 @@ function layoutRules(level: PartsLevel): string[] {
 		'A job that needs the name of an outside tool or library says in a few words what that is, such as "pi, an agent SDK".',
 		`Set the field about to what ${whereOf(level)} is, who uses it, and the one idea its maintainer would say first: one or two plain sentences, at most ${bounds.about} characters. ken sends back a layout without it.`,
 		`Add at most ${bounds.arrows} arrows for which part uses which. Show the relation that matters when the code runs: one part calls the other, launches it as its own process, or reads its files. When a part launches another, quote the lines that launch it, down to the one that names its file. Use an import of types only when nothing stronger joins the two parts.`,
-		'Give each arrow a short verb said from the part it starts at, so that the start part, the verb and the end part read as a sentence, such as "Server runs questions in Chat engine". A part that launches another "runs" or "launches" it. Never a passive verb such as "is used by". If the only evidence is an import, use "imports". For "saves", "sends" or "runs", quote the operation itself with the import or path that identifies the other part.',
-		'Each arrow quotes lines of code from a file of the part it starts at that name a folder or file of the part it ends at. A comment does not count. Leave out an arrow you cannot quote that way.',
+		'Give each arrow a short verb said from the part it starts at, so that the start part, the verb and the end part read as a sentence, such as "Server runs questions in Chat engine". A part that launches another "runs" or "launches" it. Never a passive verb such as "is used by".',
+		'An arrow that says "imports" tells the reader little, so say what the start part does with the other. Give the arrow two quotes: the line that names the other part, such as the import, and the line where the code calls a name that import brings in. Then give the verb of that call, such as "checks each quote with". Where you find no such call, quote the import alone and use "imports".',
+		'Each arrow quotes lines of code from a file of the part it starts at. At least one quote names a folder or file of the part it ends at, and any other quote uses a name that quote brings in. A comment does not count. Leave out an arrow you cannot quote that way.',
 		`Set the field flows to at most ${bounds.flows} processes here that a diagram of steps would show better than the parts do, each as a short request of at most ${bounds.flow} characters, such as "How an order is paid". Name only what you read in the code, and leave the field out when there is none.`,
 	]
 }
@@ -459,15 +460,15 @@ export function answerQuestion(question: AnswerAbout): LensQuestion {
 
 // What every brief is told, whoever asks for it, so a part's brief and an answer read alike.
 const BRIEF_STYLE =
-	"Follow the reader's choice of pictures and words. Each point needs a short line, a drawing and a fuller explanation, so the reader can change how much they see. Use short, literal words and the names the code uses."
+	"Follow the reader's choice of pictures and words. Each point needs a short line, a drawing and a fuller explanation, so the reader can change how much they see. Use short, literal words. Mark the one concept a line is about in **bold**."
 
 const pointRule = (bounds: ExplainLevel['bounds']) =>
-	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that says it in full; long, two or three sentences; a drawing; and quotes.`
+	`One idea each. Give each a line of at most ${bounds.lineWords} words that is a whole sentence; more, one sentence that explains it: how it does that, or why; long, two or three sentences that go one level down; a drawing; and quotes. When long names three or more cases or names of the same kind, write one sentence and then each on its own line, starting with "- ", never a row of clauses joined by semicolons. Number the lines when they are steps in order.`
 
 function pointRules({ bounds, drawings }: Pick<ExplainLevel, 'bounds' | 'drawings'>): string[] {
 	const kinds = Object.entries(drawings).map(([kind, shows]) => `${kind} (${shows})`)
 	return [
-		'A point says only what its quoted lines show. Quote code where the work happens: the loop, the check, the table, or the function with its body. Not a comment, and not a signature alone: ken sends back a point that quotes only comments. Give each quote its path. Name a file or a function in more or long, never in line.',
+		'A point says only what its quoted lines show. Quote code where the work happens: the loop, the check, the table, or the function with its body. Not a comment, and not a signature alone: ken sends back a point that quotes only comments. Give each quote its path. Name a file or a function only in long, never in line or more.',
 		`drawing: pick the kind that shows the point: ${kinds.join('; ')}. Give count for steps and loop, lit for steps, and a label of at most ${bounds.label} characters when one word helps. Pick dot when no kind fits. Never change what a point says so that a drawing fits it.`,
 	]
 }

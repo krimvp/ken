@@ -69,8 +69,8 @@ function renderHunk(hunk: Hunk): string[] {
 	let oldLine = hunk.oldStart
 	let newLine = hunk.newStart
 	const rows = hunk.lines.map((line) => {
-		if (line.startsWith('+')) return `+${String(newLine++).padStart(6)}\t${line.slice(1)}`
-		if (line.startsWith('-')) return `-${String(oldLine++).padStart(6)}\t${line.slice(1)}`
+		if (line.startsWith('+')) return `+${String(newLine++).padStart(6)}|${line.slice(1)}`
+		if (line.startsWith('-')) return `-${String(oldLine++).padStart(6)}|${line.slice(1)}`
 		return line
 	})
 	return [hunkHeader(hunk), ...rows]

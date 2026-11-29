@@ -86,7 +86,7 @@ export function laterText({ shown, total }: LaterCommits, head: string): string[
 		`Later commits that changed the same files, after ${short(head)}, the fixes first, then those that share the most files${of}. Each gives its subject and the start of its message by line, as log does; log with base <commit>^1 and head <commit> shows the whole message.`,
 		...shown.flatMap(({ commit, shared, opening }) => [
 			`- ${short(commit.hash)} ${commit.date.slice(0, 10)} ${commit.subject} (${shared.slice(0, MAX_LATER_PATHS).join(', ')}${shared.length > MAX_LATER_PATHS ? ', ...' : ''})`,
-			...opening.map(({ line, text }) => `${String(line).padStart(6)}\t${text}`),
+			...opening.map(({ line, text }) => `${String(line).padStart(6)}|${text}`),
 		]),
 	]
 }
