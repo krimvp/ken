@@ -431,18 +431,18 @@ export function shellActions(app) {
 		'found-open': (el) => openFound(el.dataset.concept),
 	}
 
-	// The search box: what the reader types is kept as typed, and the list of what there is to find is read once.
+	// The search box: what the reader types is kept as typed. The store of briefs keeps the list of what there is to
+	// find until a run ends or ken writes a line, so a process drawn or a term named since is found with no reload.
 	function input(event) {
 		if (event.target.id !== 'search-text') return false
 		const { search } = shell
 		Object.assign(search, { text: event.target.value, at: 0, open: true })
-		if (search.list === null || search.list === false) {
-			search.list = null
-			void app.briefs.concepts().then((list) => {
-				search.list = list ?? false
-				render()
-			})
-		}
+		if (search.list === false) search.list = null
+		void app.briefs.concepts().then((list) => {
+			if (search.list === (list ?? false)) return
+			search.list = list ?? false
+			render()
+		})
 		render()
 		return true
 	}
