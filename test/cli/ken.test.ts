@@ -370,6 +370,13 @@ test('a path that is not in the project is refused by ken layout --within and by
 
 	const real = await ken(['layout', '--within', 'app.py', '--repo', root], NO_KEN_VARIABLES)
 	assert.equal(real.code, 0, real.stderr)
+
+	const later = buildRepository([...COMMITS, { message: 'feat: add docs', files: { 'docs/guide.md': 'Read me.\n' } }])
+	const older = ['layout', '--at', later.hashes[1] ?? '', '--repo', later.root]
+	const listed = await ken(older, NO_KEN_VARIABLES)
+	assert.match(listed.stdout, /docs/, 'the layout at an older commit lists a folder that came later')
+	const opened = await ken([...older, '--within', 'docs'], NO_KEN_VARIABLES)
+	assert.equal(opened.code, 0, `a box the layout lists can be opened: ${opened.stderr}`)
 })
 
 test('ken refuses to start without a model, and says what to set', async () => {
