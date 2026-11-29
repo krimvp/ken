@@ -287,11 +287,12 @@ export async function changeOf(
 	const messages = countMessages(logged.commits, quotes)
 	const used = await usedElsewhere(repo, range, signal)
 	const followed = used.kind === 'ok' ? await followedNames(repo, used.used, quotes, signal) : null
-	const stepHunks = items.flatMap((item) => {
-		if (item.kind !== 'step') return []
+	const stepHunks: Change['stepHunks'] = []
+	for (const item of items) {
+		if (item.kind !== 'step') continue
 		const proof = items.filter((each) => each.kind === 'card' && each.step === item.number)
-		return [{ step: item.number, hunks: quotedHunks(covered, range, quotesOf(proof)) }]
-	})
+		stepHunks.push({ step: item.number, hunks: await quotedHunks(repo, covered, range, quotesOf(proof), signal) })
+	}
 	return { ...range, commits: logged.commits, covered, uncovered, binary, messages, usedElsewhere: followed, stepHunks }
 }
 
