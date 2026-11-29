@@ -81,7 +81,8 @@ export type Round = {
 }
 
 // How a question is asked, which decides what its round starts with. question: the reader typed it, or a lens wrote
-// it. note: ken writes by itself in live mode, which tells the reader's map nothing. explain: the briefs of the parts
+// it. note: ken writes by itself in live mode, about the change range, which tells the reader's map nothing; committed
+// is false for work in the working tree that ken copied into a snapshot. explain: the briefs of the parts
 // of a level, or of one of them, which tells the map nothing either, since the page marks each part as the reader
 // reaches it. change: a question about one change that plain code picked, so the reply is about that range whether or
 // not the model sends a scope, with what the reader wants of it. answer: a question about one concept, which the
@@ -98,7 +99,7 @@ export type Asking =
 	| { kind: 'question'; focus?: QuestionFocus; after?: { id: string; thread: string; opening: string } | null }
 	| { kind: 'parts'; within: string[]; parts: { name: string; paths: string[] }[] }
 	| { kind: 'views' }
-	| { kind: 'note' }
+	| { kind: 'note'; range: Range; committed: boolean }
 	| { kind: 'explain'; tour: Tour }
 	| { kind: 'answer'; concept: string; text: string; paths: string[]; typed?: boolean }
 	| { kind: 'change'; range: Range; want: Want }
@@ -116,7 +117,7 @@ export function freshRound(as: Asking, emit: Round['emit']): Round {
 		views: null,
 		step: 'talk',
 		passRejections: 0,
-		scope: as.kind === 'change' ? { range: as.range, work: null, hunks: null } : null,
+		scope: as.kind === 'change' || as.kind === 'note' ? { range: as.range, work: null, hunks: null } : null,
 		items: [],
 		pending: [],
 		held: [],
@@ -154,6 +155,7 @@ export function showTool(
 	}: { fields?: readonly ShowField[]; shorten?: Shorten; formats?: ReturnType<typeof showFormats> } = {},
 ): Tool {
 	const brief = fields?.includes('brief') === true
+	const noTopics = fields !== undefined && !fields.includes('topics')
 	return {
 		name: 'show',
 		description: brief
@@ -220,7 +222,9 @@ export function showTool(
 				...(await topicNames(gate.store)),
 				...cardsShown(current).flatMap((card) => (card.kind === 'topic' ? [card.topic.name] : [])),
 			]
-			const drafts = [...draftsOf(raw), ...(brief ? briefDrafts(brief) : [])].map((draft, at) => ({ ...draft, at }))
+			const drafts = [...draftsOf(raw, current.scope?.range.head), ...(brief ? briefDrafts(brief) : [])].map(
+				(draft, at) => ({ ...draft, at }),
+			)
 			const topicsFirst = [...drafts].sort((a, b) => Number(b.kind === 'topic') - Number(a.kind === 'topic'))
 			const passed: Card[] = []
 			for (const { at, where, parse, term } of topicsFirst) {
@@ -230,6 +234,12 @@ export function showTool(
 				}
 				const problems: string[] = []
 				const draft = parse(problems)
+				// A lens that offers no topics, such as a live note, was given no list of them either. A topic its card names
+				// that the record lacks is left off the card: sending the card back for it would cost a turn for nothing.
+				if (noTopics && 'topic' in draft.draft && typeof draft.draft.topic === 'string') {
+					const named = draft.draft.topic
+					if (!known.some((name) => sameName(name, named))) delete draft.draft.topic
+				}
 				const topic = 'topic' in draft.draft ? draft.draft.topic : undefined
 				// The reader opens what explains a part to read the part's code, and a comment is not code.
 				if (
@@ -543,9 +553,16 @@ type ReadQuote = (raw: JsonObject) => Quote
 
 // Each card the call sends, in the order the reader gets them, with the name the result uses for it. A card parses
 // into its draft with the quote problems it has, which send it back before ken checks a quote.
+// head is the last commit of the change the reply is about, when it is about one. A quote that names no commit and no
+// session is then read there: a note on a change quotes that change, and sending its card back for the commit cost a
+// turn.
 function draftsOf(
 	raw: JsonObject,
+	head?: string,
 ): { kind: CardDraft['kind']; where: string; term?: boolean; parse: (problems: string[]) => CardDraft }[] {
+	const given = (value: JsonValue | undefined) => value !== undefined && value !== ''
+	const atHead = (quote: JsonObject): JsonObject =>
+		head === undefined || given(quote.commit) || given(quote.session) ? quote : { ...quote, commit: head }
 	const each = (
 		list: string,
 		name: string,
@@ -555,7 +572,7 @@ function draftsOf(
 		optionalList(raw[list]).map((one, at) => ({
 			kind,
 			where: `${name} ${at + 1}`,
-			parse: (problems: string[]) => toDraft(one, (quote) => quoteOf(quote, problems)),
+			parse: (problems: string[]) => toDraft(one, (quote) => quoteOf(atHead(quote), problems)),
 		}))
 	return [
 		...each('diagrams', 'Diagram', 'diagram', (one, quote) => ({ kind: 'diagram', draft: diagramDraftOf(one, quote) })),
@@ -774,7 +791,11 @@ const QUOTE_SCHEMA = {
 			type: 'string',
 			description: "The path from the repository root. Leave it out to quote the commit's message instead.",
 		},
-		commit: { type: 'string', description: 'The commit you read the lines at, or whose message you quote' },
+		commit: {
+			type: 'string',
+			description:
+				'The commit you read the lines at, or whose message you quote. Left out in a reply about a change, it is the last commit of that change.',
+		},
 		session: {
 			type: 'string',
 			description: 'To quote a saved session instead: its id from list_sessions. Then leave out path and commit.',

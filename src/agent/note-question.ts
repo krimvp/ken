@@ -16,10 +16,10 @@ export function noteQuestion(about: About, facts: NoteFacts): string {
 	const head = about.kind === 'commits' ? about.head : about.snapshot
 	const what =
 		about.kind === 'commits'
-			? `What changed: the commits from ${short(about.base)} to ${short(about.head)}. Read them with log and diff over that range.`
+			? `What changed: the commits from ${short(about.base)} to ${short(about.head)}. They are below, with their messages and their diff.`
 			: [
 					`What changed: work in the working tree that nobody has committed yet. ken copied it into commit ${short(about.snapshot)} in its own store, on top of HEAD ${short(about.head)}. The project's history does not have that commit, so this note stays with the owner and goes into no record.`,
-					`Since the last note, the change runs from ${short(about.base)} to ${short(about.snapshot)}. Read it with diff over that range, and read_file at ${short(about.snapshot)}, as you would a commit.`,
+					`Since the last note, the change runs from ${short(about.base)} to ${short(about.snapshot)}. Its diff is below. Read a file at ${short(about.snapshot)} with read_file, as you would at a commit.`,
 					...(facts.leftOut > 0
 						? [`ken left ${facts.leftOut} files out of the snapshot because they were binary or too large.`]
 						: []),
@@ -45,9 +45,10 @@ export function noteQuestion(about: About, facts: NoteFacts): string {
 		what,
 		'',
 		'These rules come before the general ones:',
-		'- Say what changed since the last note and why, in two to four sentences. Lead with what the change does and what it means for the code, not which lines moved.',
-		`- Call show with scope base ${about.base} and head ${head}. Send a card only for a decision the change made or a risk that is real, with the changed lines quoted.`,
-		'- Read only the code the change touches and the lines next to it; do not search the rest of the project.',
+		'- Say what changed since the last note and why, in two to four sentences and at most 90 words. Lead with what the change does and what it means for the code, not which lines moved. Name the part of the project it changes. Name a file or a function only when the change is about that one thing.',
+		`- ken set the scope of this note to ${about.base}..${head}, so send no scope. Send a card only for a decision the change made or a risk that is real, with the changed lines quoted and no topic. Send every card in one show call, in the turn that writes the note. Most notes need no card and no tool.`,
+		'- Read only the lines next to the change that the note needs, and nothing else of the project.',
+		'- When ken sends a card back, send that card again with no words: the note is written.',
 		'- Speak to the reader as "you": write "you asked for", never "the owner asked for".',
 		earlier,
 		...session,

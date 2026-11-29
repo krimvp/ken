@@ -1,5 +1,5 @@
 import type { Tool } from 'aigent/plugin'
-import type { FileDiff, Hunk, Repository } from '../../repo/index.ts'
+import type { FileDiff, Hunk, Range, Repository } from '../../repo/index.ts'
 import type { Elsewhere } from './elsewhere-text.ts'
 import { pathOf, rangeAt } from './exploration-tools.ts'
 import { readArgs, refuse, reply, short } from './tool-edge.ts'
@@ -31,31 +31,54 @@ export function diffTool(repo: Repository, elsewhere: Elsewhere): Tool {
 			const rawPath = read.optionalText('path')
 			const only = rawPath === undefined ? undefined : pathOf(rawPath)
 			if (only !== undefined && only.kind !== 'ok') return only.result
-			const diff = await repo.diff(range, ctx.signal, only ? [only.path] : undefined)
-			if (diff.kind === 'too-large') return refuse('The diff is too large to read. Ask for a shorter range.')
-
-			const files = diff.files
-			if (only && files.length === 0) return refuse(`${only.path} did not change in this range.`)
-			const hunks = files.reduce((sum, file) => sum + (file.kind === 'text' ? file.hunks.length : 0), 0)
-			const header = [
-				`Diff ${short(range.base)}..${short(range.head)}: ${files.length} files, ${hunks} hunks.`,
-				`Lines with + are at head ${short(range.head)}. Lines with - are at base ${short(range.base)}. Quote either without the sign and the number.`,
-			].join('\n')
-			const full = files.map(renderFile).join('\n\n')
-			if (only && files.length === 1) {
-				const cut = full.length > MAX_DIFF_CHARS ? `\n[cut at ${MAX_DIFF_CHARS} characters]` : ''
-				return reply(`${header}\n\n${full.slice(0, MAX_DIFF_CHARS)}${cut}`)
+			if (!only) {
+				const text = await changeText(repo, range, MAX_DIFF_CHARS, ctx.signal)
+				if (text === null) return refuse('The diff is too large to read. Ask for a shorter range.')
+				const used = await elsewhere(range, ctx.signal)
+				return reply(`${text}${used === null ? '' : `\n\n${used}`}`)
 			}
-			const used = only ? null : await elsewhere(range, ctx.signal)
-			const tail = used === null ? '' : `\n\n${used}`
-			if (full.length <= MAX_DIFF_CHARS) return reply(`${header}\n\n${full}${tail}`)
-			const overview = files.slice(0, MAX_OVERVIEW_FILES).map(renderOverview).join('\n')
-			const more = files.length > MAX_OVERVIEW_FILES ? `\n... and ${files.length - MAX_OVERVIEW_FILES} more files` : ''
-			return reply(
-				`${header}\nThe whole diff is ${full.length} characters, too long to show. Files and hunks:\n${overview}${more}\nCall diff again with path for each file you need, all in one turn.${tail}`,
-			)
+			const diff = await repo.diff(range, ctx.signal, [only.path])
+			if (diff.kind === 'too-large') return refuse('The diff is too large to read. Ask for a shorter range.')
+			const { files } = diff
+			if (files.length === 0) return refuse(`${only.path} did not change in this range.`)
+			const full = files.map(renderFile).join('\n\n')
+			if (files.length === 1) {
+				const cut = full.length > MAX_DIFF_CHARS ? `\n[cut at ${MAX_DIFF_CHARS} characters]` : ''
+				return reply(`${headerOf(range, files)}\n\n${full.slice(0, MAX_DIFF_CHARS)}${cut}`)
+			}
+			return reply(shown(range, files, MAX_DIFF_CHARS))
 		},
 	}
+}
+
+// The change of a whole range as the model reads it: every hunk when that fits in most characters, else its files and
+// hunk headers, with the way to ask for one file. What the diff tool gives, and what a live note's question holds. Null
+// when the diff is too large for git to give.
+export async function changeText(
+	repo: Repository,
+	range: Range,
+	most: number,
+	signal?: AbortSignal,
+): Promise<string | null> {
+	const diff = await repo.diff(range, signal)
+	return diff.kind === 'too-large' ? null : shown(range, diff.files, most)
+}
+
+function headerOf(range: Range, files: FileDiff[]): string {
+	const hunks = files.reduce((sum, file) => sum + (file.kind === 'text' ? file.hunks.length : 0), 0)
+	return [
+		`Diff ${short(range.base)}..${short(range.head)}: ${files.length} files, ${hunks} hunks.`,
+		`Lines with + are at head ${short(range.head)}. Lines with - are at base ${short(range.base)}. Quote either without the sign and the number.`,
+	].join('\n')
+}
+
+function shown(range: Range, files: FileDiff[], most: number): string {
+	const header = headerOf(range, files)
+	const full = files.map(renderFile).join('\n\n')
+	if (full.length <= most) return `${header}\n\n${full}`
+	const overview = files.slice(0, MAX_OVERVIEW_FILES).map(renderOverview).join('\n')
+	const more = files.length > MAX_OVERVIEW_FILES ? `\n... and ${files.length - MAX_OVERVIEW_FILES} more files` : ''
+	return `${header}\nThe whole diff is ${full.length} characters, too long to show. Files and hunks:\n${overview}${more}\nCall diff again with path for each file you need, all in one turn.`
 }
 
 function renderFile(file: FileDiff): string {

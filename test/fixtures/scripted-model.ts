@@ -16,6 +16,7 @@ export type Turn =
 export type ChatRequest = {
 	messages: { role: string; content: unknown }[]
 	tools: { function: { name: string; parameters: { properties: Record<string, unknown> } } }[]
+	reasoning_effort?: string
 }
 
 // Each reply reports this usage, so a test can check the sum over a question.

@@ -207,7 +207,7 @@ test("a question asked while a note is being written waits for it, then runs in 
 	const held = new Promise<void>((resolve) => (release = resolve))
 	const note = { ...noteAbout(first, '', 'Retries now wait.'), held }
 	const question = { tool: 'ken__show', text: 'Retry tries again.', args: { claims: [] as object[] } }
-	const model = await scriptedModel([note, { text: '' }, question, { text: '' }])
+	const model = await scriptedModel([note, question, { text: '' }])
 	const server = await open(tempFolder('ken-home-'), model.baseUrl, root)
 	await live(server, 'on')
 	const head = commit(root, { 'src/retry.ts': WAITING }, 'feat: wait between attempts')
@@ -228,9 +228,9 @@ test("a question asked while a note is being written waits for it, then runs in 
 	assert.equal(status, 200, text)
 
 	const prompts = model.requests.map((request) => JSON.stringify(request.messages.at(-1)))
-	assert.ok(prompts[2]?.includes('What does retry do?'), 'the question starts after the note ends')
+	assert.ok(prompts[1]?.includes('What does retry do?'), 'the question starts after the note ends')
 	assert.ok(
-		!JSON.stringify(model.requests[2]?.messages).includes('ken is watching this project'),
+		!JSON.stringify(model.requests[1]?.messages).includes('ken is watching this project'),
 		"the reader's chat holds no turn of the note",
 	)
 	const lines = text
@@ -273,7 +273,7 @@ test('turning live mode off and on again does not explain the same uncommitted w
 	)
 	assert.equal(after.said, 'Nothing new since the last note.')
 	assert.equal(after.notes.length, 1)
-	assert.equal(model.requests.length, 2, 'no model call for work a note already explained')
+	assert.equal(model.requests.length, 1, 'no model call for work a note already explained')
 })
 
 test('a note opened as a question shows a short title, and the lines that tell the agent where the snapshot is stay out of what the page lists', async () => {

@@ -43,14 +43,18 @@ const CARDS = `Cards:
 - If ken sends a card back, fix it and send it again, or say the point in words and say you could not quote it. The reader never sees a card ken sent back. Never write that a quote or a card failed, was fixed or was sent again.
 - ken says itself what it stores in the record and what it held for a second look. Do not tell the reader.`
 
+const DECISION_RULE =
+	'- A decision names the question it answers, the option the code took, why, how hard it is to undo, and whether the owner should look at it. The reason says why, not what. Quote the lines of a commit message, comment or session that say why in reason_quotes; when nothing says why, give the reason you worked out and send reason_quotes empty. Name a rejected option only when the code or the history shows it.'
+const RISK_RULE = `- A risk is what could go wrong now the change is in, in one or two sentences: what happens, who hits it and when. Ask who relied on the old behaviour, what still does the old thing, what can now grow past a limit, and what no test covers. Settle a risk that starts with "if" by reading the code that decides it. Give each its weight: ${WEIGHT_RULE}. Leave out a risk that needs a rare case and costs little.`
+
 const CHANGE = `A question about a change, such as a pull request, a branch, a merge or a range of commits:
 - Once you know the change, and before you write the reply, call show with scope: the base and head commits of the change. Leave scope out when the question says ken set it. A merge runs from <merge>^1 to the merge. Give a work title when the change is a piece of work; ken stores the reply in the record. ken draws the change over the project's parts and lists its commits at the top of the reply, so do not list the files or the commits again.
 - Then tell its story in your own words, in two to five sentences of plain prose, with no list and no heading: what was wrong or missing before, what the change does now, and why. Five sentences is the most: when a change does many things, tell the main one and let the reader ask for the rest. Leave out file names and numbers unless one is the point. If most of the change is tests or upkeep, one of those sentences names the one change it makes to the product's own code. Back the main point with a card.
 - Before you say how something was before the change, read the code at the base commit. A commit message can describe a state the code never had.
 - End the story with one line on whether you saw decisions or risks worth asking for. Send them only when the reader asks.
 - When the reader asks you to walk them through a change, send it as three to seven steps, in the order a reviewer should read them: one show call per step, with step and the claims that prove it. A step holds one change, in at most two short sentences, ${STEP_WORDS} words in all: the first says what changed and stands alone as the step's title, the second why. The detail goes in its claims. Quote the changed lines, since ken opens them beside the step. Write one sentence before the steps at most. After the last step, write one line that names what the steps leave out and a reviewer should still open, such as a changed rule or boundary table, a test of new behaviour, or docs, or that says they leave nothing out.
-- A decision names the question it answers, the option the code took, why, how hard it is to undo, and whether the owner should look at it. The reason says why, not what. Quote the lines of a commit message, comment or session that say why in reason_quotes; when nothing says why, give the reason you worked out and send reason_quotes empty. Name a rejected option only when the code or the history shows it.
-- A risk is what could go wrong now the change is in, in one or two sentences: what happens, who hits it and when. Ask who relied on the old behaviour, what still does the old thing, what can now grow past a limit, and what no test covers. Settle a risk that starts with "if" by reading the code that decides it. Give each its weight: ${WEIGHT_RULE}. Leave out a risk that needs a rare case and costs little. ken holds the risks and asks you to look at them again before the reader sees them.`
+${DECISION_RULE}
+${RISK_RULE} ken holds the risks and asks you to look at them again before the reader sees them.`
 
 const BRIEF_RULES = `- The reader takes a brief in beside a picture: a short line first, then the sentence that explains it, then a fuller telling when they want it. Each thing to know is one idea, and it says only what its quoted lines show. Quote code where the work happens, not a comment and not a signature alone.
 - A brief speaks at the level of the thing it is about. Its line and each point's line and more say what the thing does, in the words of that level. Only long goes one level down, to the function or the file where it happens.
@@ -121,9 +125,24 @@ const LENS_RECORD = `The record and the map:
 
 const LAYOUT_REPLY = `How to reply:\n- Call show with what the question asks for, then write the few sentences it asks for, with no heading. Do not say what ken accepted or sent back.`
 
+// What a live note is told. Its question holds the change, so these say how to write the note and its cards, and
+// none of the rules for exploring a project, a brief, a diagram, the record or the map.
+const NOTE_KEN = `You are ken. You watch a software project while a coding agent works in it, and you tell the developer who owns it what just changed and why, in a short note. The question holds the change itself, as ken read it from git: its commits and its diff. Your tools read a file at a commit, the diff of one file, and the session the coding agent saved. Nothing you do changes the project.`
+
+const NOTE_REPLY = `How to reply:
+- Write the note from the change in the question. Read a file only for lines next to the change that the note needs. Call diff with a path only where the question says the diff was too long to show.
+- A turn that calls a tool to read is your working. A turn that only writes, or writes and calls show, is your reply.
+- Say when you are not sure, and what you did not read. Write no headings and no tables. Write a commit id as its first 7 characters.`
+
+const NOTE_CARDS = `Decisions and risks:\n${DECISION_RULE}\n${RISK_RULE}`
+
 // What a lens is told: a brief of parts, the answer to a question about one concept, the same asked in the reader's
 // own words, or the parts of a level and the drawings of where it runs. memory is the memory tools it has.
-export function lensPrompt(kind: 'brief' | 'answer' | 'typed' | 'layout', memory: readonly MemoryTool[]): string {
+export function lensPrompt(
+	kind: 'brief' | 'answer' | 'typed' | 'layout' | 'note',
+	memory: readonly MemoryTool[],
+): string {
+	if (kind === 'note') return [NOTE_KEN, NOTE_REPLY, WRITING, CARDS, NOTE_CARDS].join('\n\n')
 	const asks = memory.length > 0 ? [memoryRules(memory)] : []
 	const explore =
 		kind === 'layout'

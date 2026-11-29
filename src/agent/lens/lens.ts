@@ -1,7 +1,7 @@
 // What each way of asking gets: its tools, the fields of show it may send, its system prompt, and whether it follows
 // up on the record and the thread. Every question runs in a session of its own and finds the thread again through
-// excerpts and the memory tools (see tools/memory-tool.ts). A question in the reader's words, a live note and a change
-// get every tool. A lens ken wrote itself carries all it needs in its question, so it gets only what it uses: every
+// excerpts and the memory tools (see tools/memory-tool.ts). A question in the reader's words and a change get every
+// tool. A lens ken wrote itself carries all it needs in its question, so it gets only what it uses: every
 // request sends the tools and the prompt again, and a brief sent 16 tools and the whole show schema for the 5 tools
 // and the one field it used.
 import type { Asking, ShowField } from '../reply/show-tool.ts'
@@ -44,6 +44,16 @@ const PARTS: Lens = { tools: READS, show: ['layout', 'views'], systemPrompt: len
 const INSIDE: MemoryTool[] = ['memory_known', 'memory_quoted_in']
 const INNER_PARTS: Lens = { ...PARTS, tools: [...READS, ...INSIDE], systemPrompt: lensPrompt('layout', INSIDE) }
 const VIEWS: Lens = { tools: READS, show: ['views'], systemPrompt: lensPrompt('layout', []), followUp: false }
+// A live note explains one change whose commits and diff its question already holds. It reads the lines next to the
+// change, the rest of a diff too long for the question, and the saved session for the reason, and nothing else. With
+// every tool and the whole prompt, a note on a change of six lines sent 231,520 bytes in four requests, of which
+// 214,000 were the tools and the prompt sent four times.
+const NOTE: Lens = {
+	tools: ['read_file', 'diff', 'read_session'],
+	show: ['work', 'claims', 'decisions', 'risks'],
+	systemPrompt: lensPrompt('note', []),
+	followUp: false,
+}
 
 // The most lines of files a run may read in all, said in its question and kept by read_file. A brief of one part read
 // 1,493 lines to quote 36; with the outline of its files, a part's brief needs the few ranges where the work happens.
@@ -86,8 +96,9 @@ export function lensOf(as: Asking): Lens | null {
 			return as.within.length === 0 ? PARTS : INNER_PARTS
 		case 'views':
 			return VIEWS
-		case 'question':
 		case 'note':
+			return NOTE
+		case 'question':
 		case 'change':
 		case 'view':
 			return null

@@ -7,6 +7,7 @@ import {
 	type CommitHash,
 	type NoCommit,
 	parsePath,
+	type Range,
 	type Refused,
 	type RepoPath,
 	type Repository,
@@ -175,37 +176,10 @@ export function explorationTools(
 				if (base === undefined) return await mainLineAt(repo, head, ctx.signal)
 				const range = await rangeAt(repo, base, head, ctx.signal)
 				if (range.kind !== 'ok') return range.result
-				const logged = await repo.log(range, ctx.signal)
-				if (logged.kind === 'too-large') return refuse('The range is too large. Ask for a shorter one.')
-				const commits = logged.commits.slice(0, MAX_COMMITS)
-				const messages = await Promise.all(commits.map((commit) => repo.message(commit.hash, ctx.signal)))
-				let budget = MAX_MESSAGES_CHARS
-				let unread = 0
-				const shown = commits.map((commit, index) => {
-					const paths = commit.paths.slice(0, MAX_LOGGED_PATHS).join(', ')
-					const more =
-						commit.paths.length > MAX_LOGGED_PATHS ? ` and ${commit.paths.length - MAX_LOGGED_PATHS} more` : ''
-					const rows = [commitLine(commit), ...(paths === '' ? [] : [`  ${paths}${more}`])]
-					const message = messages[index]
-					const lines = message?.kind === 'ok' ? message.text.split('\n') : []
-					if (lines.length < 2) return rows.join('\n')
-					const numbered = lines.slice(0, MAX_MESSAGE_LINES).map((line, at) => `${String(at + 1).padStart(6)}|${line}`)
-					const text = numbered.join('\n')
-					if (text.length > budget) {
-						unread += 1
-						return rows.join('\n')
-					}
-					budget -= text.length
-					const cut = lines.length > numbered.length ? `\n  [the message goes on to line ${lines.length}]` : ''
-					return [...rows, '  message:', `${text}${cut}`].join('\n')
-				})
-				const more = logged.commits.length > shown.length ? `\nShowing the newest ${shown.length}.` : ''
-				const left =
-					unread > 0 ? `\nThe messages of ${unread} commits did not fit. Call log on a shorter range to read them.` : ''
+				const text = await commitsText(repo, range, ctx.signal)
+				if (text === null) return refuse('The range is too large. Ask for a shorter one.')
 				const used = await elsewhere(range, ctx.signal)
-				return reply(
-					`${logged.commits.length} commits in ${short(range.base)}..${short(range.head)}:\n${shown.join('\n')}${more}${left}${used === null ? '' : `\n\n${used}`}`,
-				)
+				return reply(`${text}${used === null ? '' : `\n\n${used}`}`)
 			},
 		},
 		{
@@ -266,6 +240,39 @@ async function mainLineAt(repo: Repository, ref: string, signal: AbortSignal): P
 	return reply(
 		`The newest ${shown.length} commits on the main line of ${short(head.commit)}, newest first:\n${rows.join('\n')}${older}`,
 	)
+}
+
+// The commits of a range, newest first, each with the files it changed and its whole message, numbered by line so a
+// line of it can be quoted. What the log tool gives, and what a live note's question holds. Null when the range is too
+// large to list.
+export async function commitsText(repo: Repository, range: Range, signal?: AbortSignal): Promise<string | null> {
+	const logged = await repo.log(range, signal)
+	if (logged.kind === 'too-large') return null
+	const commits = logged.commits.slice(0, MAX_COMMITS)
+	const messages = await Promise.all(commits.map((commit) => repo.message(commit.hash, signal)))
+	let budget = MAX_MESSAGES_CHARS
+	let unread = 0
+	const shown = commits.map((commit, index) => {
+		const paths = commit.paths.slice(0, MAX_LOGGED_PATHS).join(', ')
+		const more = commit.paths.length > MAX_LOGGED_PATHS ? ` and ${commit.paths.length - MAX_LOGGED_PATHS} more` : ''
+		const rows = [commitLine(commit), ...(paths === '' ? [] : [`  ${paths}${more}`])]
+		const message = messages[index]
+		const lines = message?.kind === 'ok' ? message.text.split('\n') : []
+		if (lines.length < 2) return rows.join('\n')
+		const numbered = lines.slice(0, MAX_MESSAGE_LINES).map((line, at) => `${String(at + 1).padStart(6)}|${line}`)
+		const text = numbered.join('\n')
+		if (text.length > budget) {
+			unread += 1
+			return rows.join('\n')
+		}
+		budget -= text.length
+		const cut = lines.length > numbered.length ? `\n  [the message goes on to line ${lines.length}]` : ''
+		return [...rows, '  message:', `${text}${cut}`].join('\n')
+	})
+	const more = logged.commits.length > shown.length ? `\nShowing the newest ${shown.length}.` : ''
+	const left =
+		unread > 0 ? `\nThe messages of ${unread} commits did not fit. Call log on a shorter range to read them.` : ''
+	return `${logged.commits.length} commits in ${short(range.base)}..${short(range.head)}:\n${shown.join('\n')}${more}${left}`
 }
 
 function commitLine(commit: Commit): string {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createSession, type RunResult, type Session } from 'aigent'
+import { createSession, type RunResult, type Sampling, type Session } from 'aigent'
 import type { Tool, ToolOutcome } from 'aigent/plugin'
 import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
@@ -30,9 +30,9 @@ import {
 import { type SavedAnswer, threadMemory } from './reply/thread-memory.ts'
 import { systemPrompt } from './system-prompt.ts'
 import { describeCall } from './tools/describe-call.ts'
-import { diffTool } from './tools/diff-tool.ts'
+import { changeText, diffTool } from './tools/diff-tool.ts'
 import { type Elsewhere, elsewhereText } from './tools/elsewhere-text.ts'
-import { explorationTools } from './tools/exploration-tools.ts'
+import { commitsText, explorationTools } from './tools/exploration-tools.ts'
 import { MEMORY_TOOLS, type Memory, memoryTools, readerPartText, recordIndex } from './tools/memory-tool.ts'
 import { rememberTool } from './tools/remember-tool.ts'
 import { sessionTools } from './tools/session-tools.ts'
@@ -67,6 +67,20 @@ const STEPS: Record<Round['step'], { turns: number; notice: number; say: string 
 }
 // Above the diff tool's own limit, so a whole diff reaches the model uncut.
 const MAX_TOOL_RESULT_CHARS = 64_000
+// How much of a change a live note's question shows whole. A longer diff comes as its files and hunk headers, and the
+// model asks for the files it needs.
+const NOTE_DIFF_CHARS = 30_000
+// What a live note sends with every request beside its messages. A note is a few sentences about a change its
+// question already holds, so it asks the endpoint for little reasoning: with the default, a note on a change of 32
+// lines came with 14,000 tokens of reasoning, which took a minute and went back to the endpoint with each later
+// request. reasoning_effort is the OpenAI field for it. aigent's Sampling names temperature and seed, and sends every
+// field it is given. An endpoint may refuse a field it does not know, so KEN_NOTE_EFFORT=off sends none.
+function noteSampling(env: Record<string, string | undefined>): Sampling | undefined {
+	const effort = env.KEN_NOTE_EFFORT || 'low'
+	if (effort === 'off') return undefined
+	const sampling: Sampling & { reasoning_effort: string } = { reasoning_effort: effort }
+	return sampling
+}
 
 // reader is the reader's understanding map, their notes and how much text they chose to read. A chat run by a script,
 // such as "ken ask --json", has no reader, so it has none of them, and no tool to keep a note with.
@@ -143,20 +157,17 @@ export async function startChat(options: {
 		const memory = memoryTools({ store, repo, memory: reader?.memory, asked })
 		const remember = reader ? [rememberTool(reader.notes, round)] : []
 		const formats = as.kind === 'question' ? showFormats(Boolean(as.focus)) : undefined
+		const all = [
+			...reads,
+			diffTool(repo, elsewhere),
+			...memory,
+			// The saved sessions are what the reader typed to their coding tool.
+			...(shared ? [] : sessionTools(sessions, recalled)),
+			...remember,
+		]
 		const tools = lens
-			? [
-					...[...reads, ...memory, ...remember].filter((tool) => lens.tools.includes(tool.name)),
-					showTool(gate, round, { fields: lens.show, shorten }),
-				]
-			: [
-					...reads,
-					diffTool(repo, elsewhere),
-					...memory,
-					// The saved sessions are what the reader typed to their coding tool.
-					...(shared ? [] : sessionTools(sessions, recalled)),
-					...remember,
-					showTool(gate, round, { shorten, ...(formats && { formats }) }),
-				]
+			? [...all.filter((tool) => lens.tools.includes(tool.name)), showTool(gate, round, { fields: lens.show, shorten })]
+			: [...all, showTool(gate, round, { shorten, ...(formats && { formats }) })]
 		const review =
 			!lens && run.round.asked
 				? [
@@ -167,8 +178,15 @@ export async function startChat(options: {
 						},
 					]
 				: []
+		const sampling = as.kind === 'note' ? noteSampling(options.env) : undefined
 		return createSession({
-			model: { kind: 'openai-compatible', baseUrl, id: model, apiKeyEnv },
+			model: {
+				kind: 'openai-compatible',
+				baseUrl,
+				id: model,
+				apiKeyEnv,
+				...(sampling && { sampling }),
+			},
 			plugins: [
 				{
 					name: PLUGIN,
@@ -325,7 +343,11 @@ export async function startChat(options: {
 				const showOnly = calls.length > 0 && calls.every(({ call }) => call.tool === 'show')
 				const writes = !wantsBrief && text !== '' && calls.every(({ call }) => call.tool === 'show')
 				if (writes) settleRetry('step')
-				const again = showOnly && writes && sentBackBefore > 0 && current.step === 'talk'
+				// A live note is one short text. Once it is written, the words of a later turn say it again, or say that a card
+				// was sent, so they are a step.
+				const repeats = as.kind === 'note' && text !== '' && current.items.some((item) => item.kind === 'words')
+				if (repeats) events.push({ kind: 'step', step: { kind: 'text', text } })
+				const again = !repeats && showOnly && writes && sentBackBefore > 0 && current.step === 'talk'
 				if (again) retry = { text, at: current.items.length }
 				const pending = current.pending.splice(0)
 				const checked = wantsBrief ? checkedBriefs([...current.items, ...pending]) : null
@@ -336,7 +358,8 @@ export async function startChat(options: {
 					current.items.length === 0 &&
 					shown.length === 0 &&
 					onlyToolRequests(question, text)
-				for (const filed of fileTurn(again || wantsBrief || proposedOnly ? { text: '', calls } : event.turn, shown)) {
+				const silent = again || wantsBrief || proposedOnly || repeats
+				for (const filed of fileTurn(silent ? { text: '', calls } : event.turn, shown)) {
 					if (filed.kind === 'item') current.items.push(filed.item)
 					events.push(filed)
 				}
@@ -346,14 +369,11 @@ export async function startChat(options: {
 				// only close the run is not asked for. aigent ends a run at a stop that comes as its turn ends. A question in
 				// the reader's own words may still keep a note in that turn.
 				const noteLeft = current.typed && !remembered
-				if (
-					showOnly &&
-					passed &&
-					current.step === 'talk' &&
-					wantsBrief &&
-					briefCoverage(current.items, wanted).outcome === 'answered' &&
-					!noteLeft
-				) {
+				const briefsDone = wantsBrief && briefCoverage(current.items, wanted).outcome === 'answered' && !noteLeft
+				// A live note is its words and at most a card or two, so once it has its words and a call of cards has
+				// passed, the turn after would only say so.
+				const noteDone = as.kind === 'note' && current.items.some((item) => item.kind === 'words')
+				if (showOnly && passed && current.step === 'talk' && (briefsDone || noteDone)) {
 					endedOnShow = true
 					stops.talk.abort()
 				}
@@ -372,7 +392,7 @@ export async function startChat(options: {
 				.prompt(text, { signal: signal ? AbortSignal.any([signal, own.signal]) : own.signal })
 				.catch((error: unknown): RunResult => ({ stop: 'error', message: String(error), turns: 0 }))
 		const talk = async () => {
-			if (as.kind === 'change') events.push(await changeNamed(repo, as.range, signal))
+			if (as.kind === 'change' || as.kind === 'note') events.push(await changeNamed(repo, as.range, signal))
 			const lens = lensOf(as)
 			const shared = forRecord(as)
 			const followUp = !shared && (lens ? lens.followUp : as.kind !== 'note')
@@ -393,7 +413,7 @@ export async function startChat(options: {
 			const earlier =
 				as.kind === 'question' && as.after !== undefined ? (as.after?.opening ?? '') : followUp ? thread.recent() : ''
 			if (earlier !== '') run.readerWords = true
-			const facts = lens ? await briefFacts(as, signal) : ''
+			const facts = as.kind === 'note' ? await noteFacts(as, signal) : lens ? await briefFacts(as, signal) : ''
 			let ran = await prompt(`${opening}${earlier}The question: ${question}${facts}`, stops.talk)
 			if (
 				wantsBrief &&
@@ -544,6 +564,17 @@ export async function startChat(options: {
 				? ''
 				: `\n\nRead at most ${most} lines of files in all for this question: read_file stops there. Read the ranges where the work happens, not whole files.`
 		return `\n\n${facts}${limit}`
+	}
+
+	// A note's question ends with the change itself, as the log and diff tools would give it, so the model writes from
+	// it and spends no turn asking for it. A change of uncommitted work has no commit of the project's to list.
+	async function noteFacts(as: Extract<Asking, { kind: 'note' }>, signal?: AbortSignal): Promise<string> {
+		const [commits, change] = await Promise.all([
+			as.committed ? commitsText(repo, as.range, signal) : null,
+			changeText(repo, as.range, NOTE_DIFF_CHARS, signal),
+		])
+		const diff = change ?? 'The diff is too large to show. Call diff with a path for each file you need.'
+		return `\n\n${[commits, diff].filter((text) => text !== null).join('\n\n')}`
 	}
 
 	async function close() {

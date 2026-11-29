@@ -4,7 +4,7 @@ import { type Asking, type ChatEvent, startChat } from '../../src/agent/index.ts
 import { fileRecordStore } from '../../src/record/index.ts'
 import { gitRepository, resolveRange } from '../../src/repo/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
-import { cardsIn, replyIn } from '../fixtures/chat-events.ts'
+import { cardsIn, replyIn, sentBackIn } from '../fixtures/chat-events.ts'
 import {
 	type ChatRequest,
 	nothingToRevise,
@@ -49,18 +49,30 @@ function show(args: Record<string, unknown>): Turn {
 }
 const ABOUT_THE_CHANGE = { scope: { base, head }, work: { title: 'Time out sooner' } }
 
-async function ask(script: Turn[], as: Asking = { kind: 'question' }, directory = root) {
+async function ask(
+	script: Turn[],
+	as: Asking = { kind: 'question' },
+	directory = root,
+	env: Record<string, string> = {},
+) {
 	const model = await scriptedModel(script)
 	const started = await startChat({
 		directory,
 		model: { model: 'scripted', baseUrl: model.baseUrl, apiKeyEnv: KEY_ENV },
-		env: {},
+		env,
 	})
 	if (started.kind !== 'ok') throw new Error(started.message)
 	const events: ChatEvent[] = []
 	for await (const event of started.chat.ask('What did the last commit do?', undefined, as)) events.push(event)
 	await started.chat.close()
 	return { events, requests: model.requests }
+}
+
+// How live mode asks for a note on the fixture's change.
+async function asNote(): Promise<Asking> {
+	const range = await resolveRange(gitRepository(root), { base, head })
+	if (range.kind !== 'ok') throw new Error('the fixture has its change')
+	return { kind: 'note', range: range.range, committed: true }
 }
 
 function risks(events: ChatEvent[]) {
@@ -152,7 +164,26 @@ test('log over a change and the second look list the later commits on its files:
 	}
 })
 
-test('risks of a question not about a change, and of a live note about one, show at once with no second look, and a note gets no list of names used elsewhere', async () => {
+test('a live note says its piece once and ends when its card passes, and the card needs no topic and no commit for its quote', async () => {
+	const wrong = { ...STATEMENT, quotes: [{ ...LIMIT, text: 'export const TIMEOUT_MS = 1' }] }
+	const right = { ...STATEMENT, topic: 'timeouts', quotes: [{ path: LIMIT.path, text: LIMIT.text }] }
+	const note = await ask(
+		[show({ claims: [wrong] }), show({ claims: [right] }), { text: 'The card is above.' }],
+		await asNote(),
+	)
+	assert.deepEqual(
+		replyIn(note.events).items.map((item) => (item.kind === 'words' ? item.text : item.kind)),
+		['The timeout is shorter.', 'card'],
+	)
+	assert.equal(
+		sentBackIn(note.events).length,
+		1,
+		'the wrong quote costs a turn; a topic the note could not look up and a quote of the change do not',
+	)
+	assert.equal(note.requests.length, 2, 'no turn is asked for after the card passed')
+})
+
+test('risks of a question not about a change, and of a live note about one, show at once with no second look, and a note is given its change, only the tools a note uses, and little reasoning unless KEN_NOTE_EFFORT says otherwise', async () => {
 	// Each script has one turn more than it needs, which only a second look would use.
 	const spare: Turn = { text: 'A second look would get this.' }
 	const now = await ask([show({ risks: [FIRST_RISK] }), { text: '' }, spare])
@@ -163,20 +194,30 @@ test('risks of a question not about a change, and of a live note about one, show
 		[FIRST_RISK.text],
 	)
 
-	const note = await ask(
-		[
-			{ tool: 'ken__diff', args: { base, head } },
-			show({ scope: { base, head }, risks: [FIRST_RISK] }),
-			{ text: '.' },
-			spare,
-		],
-		{ kind: 'note' },
-	)
-	assert.equal(note.requests.length, 3)
+	const note = await ask([show({ risks: [FIRST_RISK] }), { text: '.' }, spare], await asNote())
+	assert.equal(note.requests.length, 1, 'the note alone: no request to read the change, none after its card')
 	assert.ok(!note.requests.some(canRevise))
 	assert.equal(risks(note.events).length, 1)
-	assert.ok(!(toolResults(note.requests[1])[0] ?? '').includes('src/load.ts:2'), 'a note reads the diff alone')
-	assert.equal(userTexts(note.requests.at(-1)).length, 1)
+	const [asked] = note.requests
+	const question = userTexts(asked).join('\n')
+	assert.ok(question.includes('fix: time out sooner'), 'the question holds the commit')
+	assert.ok(question.includes('|export const TIMEOUT_MS = 100'), 'and the changed line as git has it')
+	assert.ok(!question.includes('src/load.ts:2'), 'a note gets no list of names used elsewhere')
+	assert.deepEqual(
+		asked?.tools.map((tool) => tool.function.name).filter((name) => name.startsWith('ken__')),
+		['ken__read_file', 'ken__diff', 'ken__read_session', 'ken__show'],
+		'a note is offered what a note uses',
+	)
+	assert.deepEqual(Object.keys(asked?.tools.at(-1)?.function.parameters.properties ?? {}), [
+		'work',
+		'claims',
+		'decisions',
+		'risks',
+	])
+	assert.equal(asked?.reasoning_effort, 'low', 'a note asks for little reasoning')
+	assert.equal(now.requests[0]?.reasoning_effort, undefined, 'a question leaves reasoning to the endpoint')
+	const plain = await ask([show({})], await asNote(), root, { KEN_NOTE_EFFORT: 'off' })
+	assert.equal(plain.requests[0]?.reasoning_effort, undefined, 'an endpoint that refuses the field gets none')
 })
 
 test('the risks of a change are held for one second look: the model gets them and the names no quote follows, an added risk with a false quote is refused, and the reader gets the final risks in the order revise_risks gave, the withdrawn one shown with its proof, in the reply, the record and the cost', async () => {

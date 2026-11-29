@@ -348,7 +348,9 @@ export function questionDesk(
 			about,
 		}
 		const events: ChatEvent[] = []
-		for await (const event of chat.ask(question, stop, { kind: 'note' })) events.push(event)
+		const range = { base: about.base, head: about.kind === 'commits' ? about.head : about.snapshot }
+		const as = { kind: 'note' as const, range, committed: about.kind === 'commits' }
+		for await (const event of chat.ask(question, stop, as)) events.push(event)
 		const entry = entryFrom(asked, events, stop.aborted)
 		await history.add(entry)
 		return await viewOf(entry)
