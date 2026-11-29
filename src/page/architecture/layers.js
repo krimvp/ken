@@ -13,11 +13,14 @@ export const LAYER_NAMES = { processes: 'Processes', changes: 'Changes', know: '
 // Processes page gives them, and how many stops there are.
 export function processStops(steps, boxes) {
 	const stops = []
+	let last = -1
 	for (const step of steps) {
 		for (const quote of step.quotes) {
 			const part = typeof quote.path === 'string' ? partOf(quote.path, boxes) : -1
+			if (part < 0) continue
 			const here = (stop) => stop.part === part && stop.n === step.n
-			if (part >= 0 && stops.at(-1)?.part !== part && !stops.some(here)) stops.push({ part, n: step.n })
+			if (part !== last && !stops.some(here)) stops.push({ part, n: step.n })
+			last = part
 		}
 	}
 	return {

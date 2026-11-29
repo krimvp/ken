@@ -193,14 +193,19 @@ test('a drawn process numbers the parts it passes through in the order of its st
 		step(4, 'README.md'),
 		step(5),
 		step(6, 'src/pi.ts', 'src/sandbox.ts', 'src/pi.ts'),
+		step(7, 'src/sandbox.ts'),
 	]
 	const stops = processStops(steps, boxes)
 	assert.deepEqual(
 		stops.byBlock,
-		[[1, 6], [2], [6]],
+		[[1, 6], [2], [6, 7]],
 		'a part the process comes back to has the number of each step that stops there, once, as the Processes page numbers them, and a step that quotes a call and the code it reaches stops in both parts',
 	)
-	assert.equal(stops.count, 4, 'two steps in a row in one part are one stop, and a step in no part is none')
+	assert.equal(
+		stops.count,
+		5,
+		'two steps in a row in one part are one stop, a step in no part is none, and a step after one that went to another part and back is a stop of its own',
+	)
 })
 
 // A project with two parts ken's model named, and a later commit that touches one of them. baseUrl is a scripted
