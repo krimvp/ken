@@ -10,7 +10,7 @@ import { folderTreeHtml } from '../folder-tree/folder-tree.js'
 import { canStartAgain, jobLineHtml, latest, live, madeNothing, STOPPED } from '../jobs/jobs.js'
 import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
-import { DOING } from '../level/runs.js'
+import { DOING, endedWords } from '../level/runs.js'
 import { icon, partIcon } from '../shell/icons.js'
 import { count, esc, NAMING_COST, pathList, prose, RUN_COST } from '../views/format.js'
 import { blockHtml } from './blocks.js'
@@ -196,16 +196,7 @@ function runHtml(home, env) {
 	const close = (act) =>
 		`<button class="k-icon-btn" data-act="${act}" data-key="${act}" aria-label="Close this">${icon('close')}</button>`
 	if (home.ended?.kind === 'nothing') {
-		const why =
-			home.ended.outcome === 'partial'
-				? 'ken checked some parts. Ask again to explain the rest.'
-				: home.ended.outcome === 'stopped'
-					? 'You stopped the run.'
-					: "ken's model made nothing to show for that."
-		const reply = home.ended.id
-			? ` <button class="k-link" data-act="open" data-id="${esc(home.ended.id)}" data-key="ended-reply">Read its reply</button>`
-			: ''
-		return `<div class="k-float k-run" role="status"><span>${why}${home.ended.error ? ` ${esc(home.ended.error)}` : ''}${reply}</span>${close('home-ended-close')}</div>`
+		return `<div class="k-float k-run" role="status"><span>${endedWords(home.ended)}</span>${close('home-ended-close')}</div>`
 	}
 	if (home.ended?.kind === 'elsewhere') {
 		return `<div class="k-float k-run" role="status"><span>The run for ${esc(home.ended.level)} ended. <button class="k-link" data-act="home-run-go" data-key="run-go">Go there</button></span>${close('home-ended-close')}</div>`
