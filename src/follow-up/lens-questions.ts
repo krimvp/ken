@@ -6,7 +6,7 @@ import { LIST_SAID, linesText, type TopicState } from '../map/index.ts'
 import type { RecordRead, Who } from '../record/index.ts'
 import type { Range, Repository } from '../repo/index.ts'
 import type { ChangeCommit, OpenItems, OpenTopic } from './open-items.ts'
-import { authorsOf, findAuthor, type PersonChanges, personChanges } from './person.ts'
+import { type Author, authorsOf, findAuthor, type PersonChanges, personChanges } from './person.ts'
 import { type Since, sinceOf, type TimeRange, timeRange } from './time-range.ts'
 import { at, onDay } from './when.ts'
 
@@ -55,6 +55,7 @@ export async function rangeLens(
 }
 
 const MAX_LISTED = 20
+const MAX_AUTHORS = 10
 
 const WHO: Record<Who, string> = {
 	owner: 'you',
@@ -135,7 +136,7 @@ export function rangeQuestion(range: TimeRange, record: RecordRead, userEmail: s
 		text: [
 			`What happened ${when}, ${ends(range)}?`,
 			LIST_SAID,
-			`- ${count(range.commits.length)}: ${authors.map((author) => `${author.commits} by ${author.name}`).join(', ')}.`,
+			`- ${count(range.commits.length)}: ${authorsSaid(authors)}.`,
 			...fromFirst(range),
 			...(work.length === 0
 				? ['- The record has no piece of work in this range yet.']
@@ -148,6 +149,16 @@ export function rangeQuestion(range: TimeRange, record: RecordRead, userEmail: s
 		].join('\n'),
 		empty: false,
 	}
+}
+
+// Who made the commits, the most commits first. One person can commit under two emails, so this counts by name.
+function authorsSaid(authors: Author[]): string {
+	const byName = new Map<string, number>()
+	for (const author of authors) byName.set(author.name, (byName.get(author.name) ?? 0) + author.commits)
+	const sorted = [...byName].sort(([, a], [, b]) => b - a)
+	const shown = sorted.slice(0, MAX_AUTHORS).map(([name, commits]) => `${commits} by ${name}`)
+	const more = sorted.length - shown.length
+	return [...shown, ...(more > 0 ? [`and ${more} more ${more === 1 ? 'author' : 'authors'}`] : [])].join(', ')
 }
 
 // "Ask ken to name these parts" and "Name them again" on the picture of the project. The level as the reader sees it now is the
