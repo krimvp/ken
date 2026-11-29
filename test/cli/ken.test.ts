@@ -327,7 +327,7 @@ test('ken ask prints a risk the second look withdrew with the line that rules it
 })
 
 test('ken refuses to start without a model, and says what to set', async () => {
-	const cases = [
+	const cases: { env: Record<string, string | undefined>; names: string[]; secret?: string }[] = [
 		{ env: NO_KEN_VARIABLES, names: ['KEN_MODEL', 'KEN_BASE_URL', 'KEN_API_KEY_ENV'] },
 		{
 			env: {
@@ -348,12 +348,19 @@ test('ken refuses to start without a model, and says what to set', async () => {
 			},
 			names: ['KEN_SHORT_KEY'],
 		},
+		// The key itself where the name of its variable belongs: ken says so and does not print the key.
+		...['sk-fake-1234567890abcdef', 'hf_fakeFAKE1234567890'].map((key) => ({
+			env: { ...NO_KEN_VARIABLES, KEN_MODEL: 'm', KEN_BASE_URL: 'http://127.0.0.1:9/v1', KEN_API_KEY_ENV: key },
+			names: ['KEN_API_KEY_ENV'],
+			secret: key,
+		})),
 	]
-	for (const { env, names } of cases) {
+	for (const { env, names, secret } of cases) {
 		const { code, stdout, stderr } = await ken(['ask', 'What changed?', '--repo', root], env)
 		assert.equal(code, 2, stderr)
 		assert.equal(stdout, '')
 		for (const name of names) assert.ok(stderr.includes(name), `the message names ${name}: ${stderr}`)
+		if (secret) assert.ok(!stderr.includes(secret), `the message does not print the key: ${stderr}`)
 		assert.doesNotMatch(stderr, /^\s+at /m, 'a plain message, not a stack trace')
 	}
 })

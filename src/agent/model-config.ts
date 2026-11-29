@@ -64,11 +64,11 @@ export function readModelConfig(
 	}
 	const key = env[apiKeyEnv]
 	if (!key) {
-		return {
-			kind: 'unset',
-			message: `KEN_API_KEY_ENV names ${apiKeyEnv}, but ${apiKeyEnv} is not set. Put the key in it.`,
-			missing: [],
-		}
+		// A key can pass for a name (hf_..., AIza...), so ken prints the value back only in the usual form of a name.
+		const message = /^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)
+			? `KEN_API_KEY_ENV names ${apiKeyEnv}, but ${apiKeyEnv} is not set. Put the key in it.`
+			: 'KEN_API_KEY_ENV takes the name of the environment variable that holds your API key, such as OLLAMA_API_KEY, not the key itself. What it holds now does not look like a name, so ken does not print it.'
+		return { kind: 'unset', message, missing: [] }
 	}
 	// aigent hides the key wherever it appears in text, so it refuses a key short enough to match ordinary words.
 	if (key.length < MIN_KEY_LENGTH) {
