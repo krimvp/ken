@@ -139,16 +139,16 @@ async function main(argv: string[]): Promise<number> {
 // whether one more may follow, and whether it prints JSON.
 const COMMANDS = {
 	chat: { needs: [], json: false },
-	ask: { needs: ['a question in quotes, as in: ken ask "What changed last week?"'], json: true },
+	ask: { needs: ['a question in quotes, such as ken ask "What changed last week?"'], json: true },
 	record: { needs: [], oneMore: true, json: true },
 	sessions: { needs: [], oneMore: true, json: true },
 	map: { needs: [], json: true },
 	layout: { needs: [], json: true },
 	'catch-up': { needs: [], json: false },
-	area: { needs: ['a folder or a file, as in: ken area src/api'], json: false },
+	area: { needs: ['a folder or a file, such as ken area src/api.'], json: false },
 	'follow-up': { needs: [], json: false },
-	who: { needs: ["an author's name or email, as in: ken who ada@example.com"], json: false },
-	since: { needs: ['a day or a number of days, as in: ken since 2026-11-01 or ken since 14d'], json: false },
+	who: { needs: ["an author's name or email, such as ken who ada@example.com."], json: false },
+	since: { needs: ['a day or a number of days, such as ken since 2026-11-01 or ken since 14d.'], json: false },
 	open: { needs: [], json: false },
 	live: { needs: [], json: false },
 } satisfies Record<string, { needs: string[]; oneMore?: true; json: boolean }>
