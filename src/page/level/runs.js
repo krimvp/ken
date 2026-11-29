@@ -1,6 +1,7 @@
 // The runs of ken's model that the home starts. Each stays on the home: the page holds the run, and this module decides
 // what the home shows when it ends. A run remembers where it started, as { kind, trail, change, wayIn }, and is judged
 // against that, since the reader may have moved on while it ran.
+import { esc } from '../views/format.js'
 import { besideCanvas, picturesOf, sameList } from './content.js'
 
 // A run by its kind: its title while it runs, and what ken's model is doing.
@@ -22,6 +23,20 @@ export function isThere(started, home) {
 		started.trail.every((each, i) => sameList(each.within, home.trail[i].within))
 	const aboutChange = started.kind === 'story' || started.kind === 'walk'
 	return onLevel && (!aboutChange || started.change === home.change)
+}
+
+// What a run that made nothing leaves to say where the reader started it: why, what came back, and the way to its reply.
+export function endedWords(ended) {
+	const why =
+		{
+			partial: 'ken checked some parts. Ask again to explain the rest.',
+			stopped: 'You stopped the run.',
+			error: "ken's model did not reply.",
+		}[ended.outcome] ?? "ken's model made nothing to show for that."
+	const reply = ended.id
+		? ` <button class="k-link" data-act="open" data-id="${esc(ended.id)}" data-key="ended-reply">Read its reply</button>`
+		: ''
+	return `${why}${ended.error ? ` ${esc(ended.error)}` : ''}${reply}`
 }
 
 export function levelOf(started) {
@@ -68,7 +83,7 @@ export function homeRuns({ state, render, send }, loads) {
 		await Promise.all([loads.loadLayout(), loads.loadNotes()])
 		await loads.settle()
 		if (!ok) {
-			home.ended = { kind: 'nothing', outcome: q.outcome, error: q.error, id: q.id }
+			home.ended = { kind: 'nothing', outcome: q.outcome, error: q.error, id: q.id, started }
 			// A request that made nothing goes back into its box, unless the reader has typed the next one.
 			if (started.kind === 'redraw' && home.redraw.text === '') home.redraw.text = home.redraw.asked
 		} else if (!there) home.ended = { kind: 'elsewhere', run: started.kind, level: levelOf(started), started }

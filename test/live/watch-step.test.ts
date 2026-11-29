@@ -32,8 +32,9 @@ const SECOND = 1000
 function drive(
 	events: [number, WatchEvent][],
 	first: Observation = { head: H1, tree: null, landed: { base: H1, commits: 0 } },
+	notes: Parameters<typeof startWatch>[2] = [],
 ) {
-	let state: WatchState = startWatch(first, 0)
+	let state: WatchState = startWatch(first, 0, notes)
 	const actions: [number, WatchAction][] = []
 	for (const [at, event] of events) {
 		const step = watchStep(state, event, at * SECOND)
@@ -178,4 +179,129 @@ test('"Write a note now" skips the wait for quiet and the gap, and says when not
 			[6, 'nothing-new'],
 		],
 	)
+})
+
+test("a note ken's model did not write is asked for again only when the owner asks, and the next note starts where it did", () => {
+	const gap = PACE.gapMs / SECOND
+	const { actions } = drive([
+		[0, landed(H2)],
+		[1, { kind: 'not-noted' }],
+		[gap * 2, clean(H2, { base: H2, commits: 0 })],
+		[gap * 2 + 1, { kind: 'note-now' }],
+		[gap * 2 + 2, { kind: 'not-noted' }],
+		[gap * 4, clean(H3, { base: H2, commits: 1 })],
+		[gap * 4 + 1, { kind: 'noted' }],
+		[gap * 4 + 2, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind === 'note' ? action.about : action.kind]),
+		[
+			[0, { kind: 'commits', base: H1, head: H2 }],
+			[gap * 2 + 1, { kind: 'commits', base: H1, head: H2 }],
+			[gap * 4, { kind: 'commits', base: H1, head: H3 }],
+			[gap * 4 + 2, 'nothing-new'],
+		],
+	)
+})
+
+test('uncommitted work whose note was not written gets no second note once the work is gone', () => {
+	const { actions } = drive([
+		[0, edited('work')],
+		[1, { kind: 'note-now' }],
+		[2, { kind: 'snapshot', taken: { snapshot: S1, head: H1, changed: 4 } }],
+		[3, { kind: 'not-noted' }],
+		[4, clean(H1)],
+		[5, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind]),
+		[
+			[1, 'snapshot'],
+			[2, 'note'],
+			[5, 'nothing-new'],
+		],
+	)
+})
+
+test('a note written on uncommitted work leaves a refused note on commits to be asked for again', () => {
+	const quiet = 100 + PACE.quietMs / SECOND
+	const { actions } = drive([
+		[0, landed(H2)],
+		[1, { kind: 'not-noted' }],
+		[100, edited('work', H2)],
+		[quiet, edited('work', H2)],
+		[quiet + 1, { kind: 'snapshot', taken: { snapshot: S1, head: H2, changed: 10 } }],
+		[quiet + 2, { kind: 'noted' }],
+		[quiet + 3, { kind: 'note-now' }],
+		[quiet + 4, { kind: 'noted' }],
+		[quiet + 5, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind === 'note' ? action.about.kind : action.kind]),
+		[
+			[0, 'commits'],
+			[quiet, 'snapshot'],
+			[quiet + 1, 'uncommitted'],
+			[quiet + 3, 'commits'],
+			[quiet + 5, 'nothing-new'],
+		],
+	)
+})
+
+test('live mode turned on again asks for a note its model did not write only when the owner asks', () => {
+	const quiet = PACE.quietMs / SECOND
+	const refused = { kind: 'uncommitted', base: H1, snapshot: S1, head: H1, at: '2026-11-29T10:00:00.000Z' } as const
+	const sameWork: WatchEvent = { kind: 'snapshot', taken: { snapshot: S1, head: H1, changed: 12 } }
+	const { actions } = drive(
+		[
+			[quiet, edited('work')],
+			[quiet + 1, sameWork],
+			[quiet * 10, edited('work')],
+			[quiet * 10 + 1, { kind: 'note-now' }],
+		],
+		{ head: H1, tree: 'work', landed: { base: H1, commits: 0 } },
+		[{ about: refused, written: false }],
+	)
+	assert.deepEqual(actions, [
+		[quiet, { kind: 'snapshot' }],
+		[quiet * 10 + 1, { kind: 'note', about: refused }],
+	])
+
+	const pressedFirst = drive(
+		[
+			[1, { kind: 'note-now' }],
+			[2, sameWork],
+		],
+		{ head: H1, tree: 'work', landed: { base: H1, commits: 0 } },
+		[{ about: refused, written: false }],
+	)
+	assert.deepEqual(pressedFirst.actions, [
+		[1, { kind: 'snapshot' }],
+		[2, { kind: 'note', about: refused }],
+	])
+})
+
+test('live mode turned on again still owes a refused note on commits after a written note on uncommitted work', () => {
+	const refused = { kind: 'commits', base: H1, head: H2 } as const
+	const { actions } = drive(
+		[
+			[1, { kind: 'note-now' }],
+			[2, { kind: 'snapshot', taken: { snapshot: S1, head: H2, changed: 0 } }],
+			[3, { kind: 'noted' }],
+			[4, { kind: 'note-now' }],
+		],
+		{ head: H2, tree: 'work', landed: { base: H2, commits: 0 } },
+		[
+			{ about: refused, written: false },
+			{
+				about: { kind: 'uncommitted', base: H2, snapshot: S1, head: H2, at: '2026-11-29T10:00:00.000Z' },
+				written: true,
+			},
+		],
+	)
+	assert.deepEqual(actions, [
+		[1, { kind: 'snapshot' }],
+		[2, { kind: 'note', about: refused }],
+		[4, { kind: 'nothing-new' }],
+	])
 })

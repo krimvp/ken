@@ -1,4 +1,4 @@
-import type { Commit, CommitHash, Repository } from '../repo/index.ts'
+import type { Commit, CommitHash, Range, Repository } from '../repo/index.ts'
 import { day } from './when.ts'
 
 // days: the last N days. day: since the start of a day, in UTC. question: since the owner's last question, from the
@@ -9,8 +9,9 @@ export type Since =
 	| { kind: 'question'; askedAt: string; head: string | null }
 
 // A span of time as a range of commits: what landed on the main line after base, up to head. start is when the span
-// begins. fromFirst says no commit is older than the start, so the range begins at the project's first commit and
-// leaves that one commit out. commits leaves out merges, since the commits a merge brings are listed themselves.
+// begins. fromFirst says no commit is older than the start, so base is the project's first commit, and commits holds
+// it too, though a diff from base leaves it out. commits leaves out merges, since the commits a merge brings are
+// listed themselves.
 export type TimeRange = {
 	since: Since
 	start: string
@@ -67,16 +68,23 @@ export async function timeRange(
 			: since.kind === 'day'
 				? `${since.day}T00:00:00.000Z`
 				: since.askedAt
+	// A question asked at a commit this history still holds starts the span at that commit, not at its time.
 	const asked = since.kind === 'question' && since.head ? await repo.resolve(since.head, signal) : null
-	const before = asked?.kind === 'ok' ? asked.commit : await repo.before(head.commit, start, signal)
-	const base = before ?? (await repo.firstCommit(signal))
-	if (base === null) return { kind: 'refused', problem: 'The project has no commits yet.' }
-	const logged = base === head.commit ? null : await repo.log({ base, head: head.commit }, signal)
-	if (logged?.kind === 'too-large') {
+	const landed =
+		asked?.kind === 'ok'
+			? await landedAfter(repo, { base: asked.commit, head: head.commit }, signal)
+			: await repo.landedSince(head.commit, start, signal)
+	if (landed.kind === 'too-large') {
 		return { kind: 'refused', problem: 'That span holds too many commits to read. Pick a shorter one.' }
 	}
-	const commits = (logged?.commits ?? []).filter((commit) => commit.parents.length < 2)
-	return { kind: 'ok', range: { since, start, base, head: head.commit, fromFirst: before === null, commits } }
+	const { base, fromFirst } = landed
+	const commits = landed.commits.filter((commit) => commit.parents.length < 2)
+	return { kind: 'ok', range: { since, start, base, head: head.commit, fromFirst, commits } }
+}
+
+async function landedAfter(repo: Repository, range: Range, signal?: AbortSignal) {
+	const logged = await repo.log(range, signal)
+	return logged.kind === 'ok' ? { ...logged, base: range.base, fromFirst: false } : logged
 }
 
 // A span of time the page offers to lay over the picture as a change, so the reader can catch up. change is the range
@@ -100,9 +108,10 @@ export type Anchor = 'visit' | 'question' | 'commit' | 'days'
 const SPANS_DAYS = [7, 30, 90]
 
 // The spans that hold at least one commit, in this order: since the reader last looked, since their own last commit,
-// then the last 7, 30 and 90 days, without a span that holds the same commits as one before it. visit is when ken last
-// recorded that the reader looked at the project and the commit it was at then. Without one, their last question
-// stands for it: asked is the reader's questions, oldest first.
+// then the last 7, 30 and 90 days, without a span that starts at the same commit as one before it. A span whose only
+// commit is the project's first is left out: nothing is before that commit, so its change would be empty. visit is when
+// ken last recorded that the reader looked at the project and the commit it was at then. Without one, their last
+// question stands for it: asked is the reader's questions, oldest first.
 export async function sinceChoices(
 	repo: Repository,
 	asked: { askedAt: string; head: string | null }[],
@@ -137,7 +146,7 @@ export async function sinceChoices(
 	const bases = new Set(spans.map((span) => span.base))
 	for (const days of SPANS_DAYS) {
 		const range = await timeRange(repo, { kind: 'days', days }, now, signal)
-		if (range.kind !== 'ok' || bases.has(range.range.base)) continue
+		if (range.kind !== 'ok' || range.range.base === head || bases.has(range.range.base)) continue
 		bases.add(range.range.base)
 		spans.push({
 			anchor: 'days',

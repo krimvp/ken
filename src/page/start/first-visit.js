@@ -6,9 +6,9 @@ import { partId } from '../brief/concept-id.js'
 import { jobLineHtml, live, madeNothing } from '../jobs/jobs.js'
 import { partClass } from '../project/part-colours.js'
 import { icon } from '../shell/icons.js'
-import { count, esc, prose } from '../views/format.js'
+import { count, esc, prose, RUN_COST } from '../views/format.js'
 
-// What the run that names the parts costs the reader, said before it starts and while it runs.
+// How long the run that names the parts takes, said while it runs.
 const NAMING_TAKES = 'a few minutes'
 // The job of the server's queue that names the parts of the top level.
 const NAMING_JOB = 'parts:'
@@ -75,10 +75,13 @@ function factsHtml(first, small) {
 		deploy.length === 0
 			? ''
 			: `<div><dt>Deployed by</dt><dd><ul class="k-first-list">${deploy.map((each) => `<li><code>${esc(each.file)}</code> ${esc(each.holds)}</li>`).join('')}</ul></dd></div>`
-	const lately =
-		activity.commits === 0
-			? `No commits in the last ${activity.days} days${activity.last ? `. The newest is from ${ago(activity.last)}` : ''}.`
-			: `${count(activity.commits, 'commit or merge', 'commits and merges')} landed on the main branch in the last ${activity.days} days, by ${count(activity.authors, 'person', 'people')}. The newest is from ${ago(activity.last)}.`
+	const { counted } = activity
+	const newest = activity.last ? ` The newest is from ${ago(activity.last)}.` : ''
+	const lately = !counted
+		? `The last ${activity.days} days hold more commits and changed files than ken reads at once, so it gives no count.${newest}`
+		: counted.commits === 0
+			? `No commits in the last ${activity.days} days.${newest}`
+			: `${count(counted.commits, 'commit', 'commits')} landed on the main branch in the last ${activity.days} days, by ${count(counted.authors, 'person', 'people')}.${newest}`
 	return `<dl class="k-first-facts">
 		<div><dt>Size</dt><dd>${count(size.files, 'file', 'files')}, ${count(size.lines, 'line', 'lines')}</dd></div>
 		${languagesHtml(first.languages, small ? 2 : SHOWN_LANGUAGES)}${entriesHtml(first.entries, small ? 2 : SHOWN_ENTRIES)}${deployed}
@@ -120,7 +123,7 @@ function nextHtml({ look, env, home }) {
 			: ''
 		return `<div class="k-first-next"><p><b>This is what plain code found in git.</b> To have ken's model name the main parts and draw how they work, give ken a model.${example}</p></div>`
 	}
-	const why = env.off ? esc(env.off) : `One run of ken's model, ${NAMING_TAKES}.`
+	const why = env.off ? esc(env.off) : RUN_COST
 	const where = look.boxes.length > 0 ? ' Until then the Architecture page shows the folders.' : ''
 	// The run ken started by itself on the first open ends as a job, which failed or was stopped.
 	const tried = env.jobs?.findLast((each) => each.key === NAMING_JOB && each.state.kind === 'failed')

@@ -40,7 +40,7 @@ function footHtml(box, { home, layer, stops }) {
 		if (!touched) return '<span class="k-blk-level"><span class="k-blk-words">No change</span></span>'
 		return `<span class="k-blk-level">${icon('changed')}<b class="k-num">${touched.files}</b> <span class="k-blk-words">${touched.files === 1 ? 'file' : 'files'}</span></span><span class="k-blk-lines k-num"><span class="visually-hidden">lines added: </span>+${touched.added} <span class="visually-hidden">removed: </span>&minus;${touched.removed}</span>`
 	}
-	if (layer === 'processes' && stops.length === 0) {
+	if (layer === 'processes' && stops?.length === 0) {
 		return '<span class="k-blk-level"><span class="k-blk-words">Not in this process</span></span>'
 	}
 	const mark = levelMark(knows.level, layer === 'know' ? 30 : 20)
@@ -48,13 +48,13 @@ function footHtml(box, { home, layer, stops }) {
 }
 
 // i is the block's place in the level, at where it stands, and view what the canvas shows: the home's state, the
-// layer, the numbers of the block's stops in the process on show, the class of its colour and whether its brief is
-// open.
+// layer, the numbers of the block's stops in the process on show, or null when none is, the class of its colour and
+// whether its brief is open.
 export function blockHtml(box, i, at, view) {
 	const { home, layer, stops, colour, picked } = view
 	const { look } = home
 	const file = isFileBlock(box, look)
-	const quiet = (layer === 'changes' && !box.touched) || (layer === 'processes' && stops.length === 0)
+	const quiet = (layer === 'changes' && !box.touched) || (layer === 'processes' && stops?.length === 0)
 	const classes = [
 		'k-blk',
 		colour,
@@ -65,7 +65,7 @@ export function blockHtml(box, i, at, view) {
 		box.state === 'gone' ? 'is-gone' : '',
 	]
 	const beads =
-		layer === 'processes'
+		layer === 'processes' && stops
 			? `<span class="k-beads">${stops.map((n) => `<span class="k-bead k-num"><span class="visually-hidden">step </span>${n}</span>`).join('')}</span>`
 			: ''
 	const job = look.named

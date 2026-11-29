@@ -141,7 +141,7 @@ export function changeActions(app) {
 		app.briefs.put(id, {
 			...pageBrief(id, 'step', title, body || title, TRUST),
 			lit: [...stepParts(step, look.boxes)].map((i) => look.boxes[i].name),
-			html: `<h3 class="k-eyebrow">The changed lines</h3>${part.join('')}${stepDiffHtml(step, look.change.range)}`,
+			html: `<p class="k-muted">Step ${n} of ${walk().length}.<span class="k-keys-hint"> The left and right arrow keys move between steps.</span></p><h3 class="k-eyebrow">The changed lines</h3>${part.join('')}${stepDiffHtml(step, look.change.range)}`,
 		})
 		app.brief.show(id, { opener })
 		const { base, head } = look.change.range
@@ -258,5 +258,19 @@ export function changeActions(app) {
 		return true
 	}
 
-	return { actions, enter, draw, submit, input }
+	// With a step's brief open, the left and right arrow keys open the step before or after it, as they do in a reply.
+	function key(event) {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return false
+		const id = state.brief.id ?? ''
+		if (state.shell.page !== 'changes' || !id.startsWith('change-step:')) return false
+		if (event.target.matches?.('input, textarea, select')) return false
+		event.preventDefault()
+		const steps = walk()
+		const at = steps.findIndex((step) => step.number === Number(id.slice(id.lastIndexOf(':') + 1)))
+		const next = steps[at + (event.key === 'ArrowLeft' ? -1 : 1)]
+		if (at >= 0 && next) openStep(next.number, `chg-step-${next.number}`)
+		return true
+	}
+
+	return { actions, enter, draw, submit, input, key }
 }

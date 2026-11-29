@@ -89,6 +89,10 @@ export function readerView(
 			: []
 		if (state.kind === 'never-met') return shorter
 		const { date, evidence } = state.entry
+		// "I know this part" on a tour stop writes a line on the part and a map line on the topic of its name. One
+		// press is one line here: the part's.
+		const pressed = (line: Learned) => line.did === 'said' && line.part === state.topic && line.at.startsWith(date)
+		if (evidence === 'said' && looked.some(pressed)) return shorter
 		return [...shorter, { at: date, did: evidence, part, topic: state.topic, text: SIGNALLED[evidence](state.topic) }]
 	})
 	const learned = [...looked, ...signalled].toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))

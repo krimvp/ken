@@ -31,12 +31,12 @@ const claim = (quote: typeof TRUE_QUOTE, label = 'inferred') => ({
 	quotes: [quote],
 })
 
-async function ask(script: Turn[], directory = path.join(root, 'src')) {
+async function ask(script: Turn[], directory = path.join(root, 'src'), env: Record<string, string | undefined> = {}) {
 	const model = await scriptedModel(script)
 	const started = await startChat({
 		directory,
 		model: { model: 'scripted', baseUrl: model.baseUrl, apiKeyEnv: KEY_ENV },
-		env: {},
+		env,
 	})
 	if (started.kind !== 'ok') throw new Error(started.message)
 	const events: ChatEvent[] = []
@@ -61,6 +61,75 @@ test("a plain question gets the model's own words as the reply, and what it wrot
 	assert.deepEqual(events.at(-1), { kind: 'done', outcome: 'answered' })
 	const usage = events.find((event) => event.kind === 'usage')
 	assert.equal(usage?.kind === 'usage' && usage.inputTokens, 2 * USAGE_PER_REPLY.prompt_tokens)
+})
+
+test('a request the model endpoint refuses ends with what the endpoint said, on one line a terminal prints as it is, cut short and with the key hidden', async () => {
+	const key = process.env[KEY_ENV] ?? ''
+	const limit = 'you have reached your session usage limit, upgrade for higher limits'
+	const refusals: [number, string, string][] = [
+		[429, JSON.stringify({ error: { message: `${limit.replace(', ', ',\n')} (key ${key})` } }), limit],
+		[404, 'model "scripted" not found', 'model "scripted" not found'],
+		[502, `<html>${'gateway '.repeat(1000)}</html>`, '<html>gateway gateway'],
+		[429, '\u001b]0;a new window title\u0007slow down\u001b[2J', 'slow down'],
+	]
+	for (const [status, body, said] of refusals) {
+		const { events } = await ask([{ status, body }], root, { [KEY_ENV]: key })
+		const ending = events.at(-1)
+		if (ending?.kind !== 'error') assert.fail(`${status} ended as ${JSON.stringify(ending)}`)
+		assert.equal(ending.model, true, 'a refusal is a model error, so ken may try its own run again')
+		assert.ok(ending.message.includes(said), `${status}: ${ending.message}`)
+		assert.ok(ending.message.includes(String(status)), `${status}: ${ending.message}`)
+		assert.doesNotMatch(ending.message, /\p{Cc}/u, 'one line, with no character a terminal acts on')
+		assert.ok(!ending.message.includes(key), 'the key the endpoint echoed is hidden')
+		assert.ok(ending.message.length < 500, `${ending.message.length} characters`)
+		assert.doesNotMatch(ending.message, /busy/, 'ken does not call a refusal busy when the endpoint did not')
+	}
+})
+
+test('an error the endpoint sends inside an answer it started is shown on one line a terminal prints as it is', async () => {
+	const inStream = `data: ${JSON.stringify({ error: { message: 'upstream\u001b]0;a new window title\u0007 failed\nbadly' } })}\n\n`
+	const { events } = await ask([{ status: 200, body: inStream }], root)
+	const ending = events.at(-1)
+	if (ending?.kind !== 'error') assert.fail(`ended as ${JSON.stringify(ending)}`)
+	assert.match(ending.message, /upstream/, ending.message)
+	assert.doesNotMatch(ending.message, /\p{Cc}/u, 'no character a terminal acts on')
+	assert.doesNotMatch(ending.message, /could not reach/, 'the endpoint answered, so ken reached it')
+})
+
+test('a model that cannot be reached is named by its address, without the user name and password in it', async () => {
+	// Nothing listens on port 9, so the connection is refused at once.
+	const nowhere = 'http://127.0.0.1:9/v1'
+	const started = await startChat({
+		directory: root,
+		model: { model: 'scripted', baseUrl: nowhere.replace('//', '//bob:hunter2secretpw@'), apiKeyEnv: KEY_ENV },
+		env: {},
+	})
+	if (started.kind !== 'ok') throw new Error(started.message)
+	const events: ChatEvent[] = []
+	for await (const event of started.chat.ask('What did the last commit do?')) events.push(event)
+	await started.chat.close()
+	const ending = events.at(-1)
+	assert.ok(ending?.kind === 'error' && ending.message.includes(nowhere), JSON.stringify(ending))
+	assert.doesNotMatch(ending.message, /bob|hunter2secretpw/, 'the sentence goes into the history and onto the page')
+})
+
+test('the line the reader sees for a lookup that failed does not read as one that worked', async () => {
+	const { events } = await ask([
+		{ tool: 'ken__resolve_ref', args: { ref: 'HEAD' } },
+		{ tool: 'ken__resolve_ref', args: { ref: 'working-tree' } },
+		{ tool: 'ken__read_file', args: { path: 'src/retry.ts' } },
+		{ tool: 'ken__read_file', args: { path: 'src/gone.ts' } },
+		{ text: 'Done.' },
+	])
+	assert.deepEqual(
+		events.flatMap((event) => (event.kind === 'tool' ? [event.step] : [])),
+		[
+			'Found which commit `HEAD` is',
+			'Could not find which commit `working-tree` is',
+			'Read `src/retry.ts`',
+			'Could not read `src/gone.ts`',
+		],
+	)
 })
 
 test('a question in the terminal, which has no server memory, is told only of the memory tools it has', async () => {

@@ -200,7 +200,7 @@ test('"I have decided" on a decision an agent logged keeps who logged it, the co
 	)
 })
 
-test('the time range lens turns "the last N days" into what landed on the main line since then, a merged branch included, and says when nothing did', async () => {
+test('the time range lens turns "the last N days" into what landed on the main line since then, a merged branch and the first commit included, and says when nothing did', async () => {
 	// Commit n is dated 2026-01-01 plus n days. Commit 3 is a collaborator's, on a branch from commit 1 that commit 4
 	// merges, so it is the newest commit before 4 January noon but not on the main line.
 	const { root, hashes } = buildRepository([
@@ -234,9 +234,37 @@ test('the time range lens turns "the last N days" into what landed on the main l
 	const all = await lastDays(30, '2026-01-06T12:00:00Z')
 	assert.deepEqual(
 		{ base: all.base, fromFirst: all.fromFirst, commits: all.commits.length },
-		{ base: hashes[0], fromFirst: true, commits: 4 },
-		'no commit is older than the start, so the range starts at the first commit',
+		{ base: hashes[0], fromFirst: true, commits: 5 },
+		'no commit is older than the start, so the range starts at the first commit and counts it',
 	)
+})
+
+test('a project with one commit, made inside the span, has one commit to tell of', async () => {
+	const { root, hashes } = buildRepository([{ message: 'feat: start', files: { 'app.py': 'total = 0\n' } }])
+	const repo = gitRepository(root)
+	const found = await timeRange(repo, { kind: 'days', days: 14 }, new Date('2026-01-06T12:00:00Z'))
+	if (found.kind !== 'ok') return assert.fail(found.problem)
+
+	assert.deepEqual(
+		found.range.commits.map((commit) => commit.hash),
+		hashes,
+	)
+	const record = await fileRecordStore(root, repo).read()
+	assert.equal(rangeQuestion(found.range, record, null).empty, false, 'so ken has something to ask its model about')
+})
+
+test('the time range lens lists who made the commits by how many, counts one name once across two emails, and cuts a long list', async () => {
+	const once = Array.from({ length: 11 }, (_, n) => ({ name: `Dev ${n}`, email: `dev${n}@example.com` }))
+	const authors = [...once, OWNER, { ...OWNER, email: 'ada@work.example.com' }]
+	const { root } = buildRepository(
+		authors.map((author, n) => ({ message: `feat: ${n}`, author, files: { 'app.py': `total = ${n}\n` } })),
+	)
+	const repo = gitRepository(root)
+	const found = await timeRange(repo, { kind: 'days', days: 30 }, new Date('2026-01-20T00:00:00Z'))
+	if (found.kind !== 'ok') return assert.fail(found.problem)
+
+	const { text } = rangeQuestion(found.range, await fileRecordStore(root, repo).read(), null)
+	assert.match(text, /^- 13 commits: 2 by Ada Owner, 1 by Dev 10, .*1 by Dev 2, and 2 more authors\.$/m)
 })
 
 // What a decision says, without the fields an answer changes and those every entry has.

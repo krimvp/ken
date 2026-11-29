@@ -100,8 +100,8 @@ export type QuestionView = {
 	brief: string | null
 }
 
-// What live mode's notes cost: how many there are and the tokens they took.
-export type Spent = { notes: number; inputTokens: number; outputTokens: number }
+// What live mode cost: the notes it wrote, the model runs it took (a run that wrote no note is one too), and the tokens.
+export type Spent = { notes: number; runs: number; inputTokens: number; outputTokens: number }
 
 type Replied = Extract<ChatEvent, { kind: 'replied' }>
 
@@ -362,13 +362,14 @@ export function questionDesk(
 
 	// The notes written from the moment since on, all of them, not only the ones the page lists.
 	async function spentSince(since: string | null): Promise<Spent> {
-		const written = (await history.list()).filter(
+		const ran = (await history.list()).filter(
 			(entry) => entry.about !== undefined && since !== null && entry.askedAt >= since,
 		)
 		return {
-			notes: written.length,
-			inputTokens: written.reduce((n, entry) => n + (entry.usage?.inputTokens ?? 0), 0),
-			outputTokens: written.reduce((n, entry) => n + (entry.usage?.outputTokens ?? 0), 0),
+			notes: ran.filter((entry) => 'reply' in entry).length,
+			runs: ran.length,
+			inputTokens: ran.reduce((n, entry) => n + (entry.usage?.inputTokens ?? 0), 0),
+			outputTokens: ran.reduce((n, entry) => n + (entry.usage?.outputTokens ?? 0), 0),
 		}
 	}
 
@@ -752,6 +753,7 @@ export function questionDesk(
 									about.why ? `Reason (${about.reasonSource}): ${about.why}` : 'No reason was recorded.',
 									`Open ${about.id} with memory_known for its evidence.`,
 									...(about.replacedBy ? [`This was replaced by ${about.replacedBy}.`] : []),
+									...(about.answer ?? []),
 								]
 							: about.staleFiles
 								? []

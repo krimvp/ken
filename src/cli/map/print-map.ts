@@ -54,7 +54,7 @@ export async function mapOf(
 	| { kind: 'refused'; message: string }
 > {
 	const found = await findRoot(directory)
-	if (found.kind !== 'ok') return { kind: 'refused', message: `${directory} is not inside a git repository.` }
+	if (found.kind !== 'ok') return { kind: 'refused', message: found.message }
 	const repo = gitRepository(found.root)
 	const home = kenHome(process.env)
 	const record = fileRecordStore(found.root, repo)

@@ -8,11 +8,10 @@ import { keyHtml, switchCardHtml, VIEW_NAMES, viewDrawing, viewOn, viewsOffered 
 import { arrowId, partId, processId } from '../brief/concept-id.js'
 import { folderTreeHtml } from '../folder-tree/folder-tree.js'
 import { canStartAgain, jobLineHtml, latest, live, madeNothing, STOPPED } from '../jobs/jobs.js'
-import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
-import { DOING } from '../level/runs.js'
+import { DOING, endedWords } from '../level/runs.js'
 import { icon, partIcon } from '../shell/icons.js'
-import { count, esc, NAMING_COST, pathList, prose, RUN_COST } from '../views/format.js'
+import { count, esc, pathList, prose, RUN_COST } from '../views/format.js'
 import { blockHtml } from './blocks.js'
 import { drawToolHtml } from './draw-tool.js'
 import { changeChoices, LAYER_NAMES, processStops } from './layers.js'
@@ -46,15 +45,6 @@ export function worldOf(layout, inside) {
 	}
 }
 
-// The drawn processes of the level on screen, each with its diagram once the page has read the reply that holds it.
-export function processesOf(home) {
-	return home.pictures.slice(1).map((picture) => ({
-		id: picture.id,
-		name: picture.title ?? picture.asked,
-		diagram: diagramOf(home.replies.get(picture.id)),
-	}))
-}
-
 function crumbHtml(home) {
 	const colour = home.trail.length > 1 ? colourOf(home)('') : ''
 	const steps = home.trail.map((step, i) => {
@@ -80,7 +70,7 @@ function layersHtml(arch) {
 function layerPickHtml(home, arch, processes) {
 	if (arch.layer === 'processes') {
 		if (processes.length === 0) {
-			return `<div class="k-float k-layer-pick"><span class="k-float-note">No process is drawn for this level yet.</span><button data-act="arch-draw" data-key="pick-draw">${icon('pencil')}Draw one</button></div>`
+			return `<div class="k-float k-layer-pick"><span class="k-float-note">No process is drawn yet.</span><button data-act="arch-draw" data-key="pick-draw">${icon('pencil')}Draw one</button></div>`
 		}
 		const picks = processes.map(
 			(process) =>
@@ -106,10 +96,10 @@ function layerPickHtml(home, arch, processes) {
 
 // A link in a sentence that starts a run of ken's model, with what it costs. With no run to start, the reason stands
 // alone: after a dead link the two read as one sentence.
-const runLink = (env, act, text, cost) =>
+const runLink = (env, act, text) =>
 	env.off
 		? `<span class="k-muted">${esc(env.off)}</span>`
-		: `<button class="k-link" data-act="${act}" data-key="${act}">${text}</button> <span class="k-muted">${cost}</span>`
+		: `<button class="k-link" data-act="${act}" data-key="${act}">${text}</button> <span class="k-muted">${RUN_COST}</span>`
 
 // One line under the canvas's top row for what the level is, when it is not the named parts of the commit checked out.
 function notesHtml(home, env, arch, stops) {
@@ -120,8 +110,7 @@ function notesHtml(home, env, arch, stops) {
 	}
 	if (!look.named && look.boxes.length > 0 && !look.boxes.every((box) => box.files === 1)) {
 		const where = home.trail.length === 1 ? 'of this project' : 'in here'
-		const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
-		const name = runLink(env, 'run-name', 'Ask ken to name them', cost)
+		const name = runLink(env, 'run-name', 'Ask ken to name them')
 		said.push(`These blocks are folders. ken's model has not named the parts ${where} yet. ${name}`)
 	}
 	const unexplained = (look.explained ?? 0) < look.boxes.length
@@ -156,7 +145,7 @@ function notesHtml(home, env, arch, stops) {
 		const asks = done === 0 ? 'Ask ken to explain these parts' : 'Ask ken to explain the rest'
 		const where =
 			done === 0 ? "ken's model has not explained these parts yet." : `${done} of ${look.boxes.length} parts explained.`
-		said.push(`${where} ${runLink(env, 'run-explain', asks, RUN_COST)}`)
+		said.push(`${where} ${runLink(env, 'run-explain', asks)}`)
 	}
 	if (arch.layer === 'changes' && look.change) {
 		const outside = look.change.outside ?? []
@@ -196,16 +185,7 @@ function runHtml(home, env) {
 	const close = (act) =>
 		`<button class="k-icon-btn" data-act="${act}" data-key="${act}" aria-label="Close this">${icon('close')}</button>`
 	if (home.ended?.kind === 'nothing') {
-		const why =
-			home.ended.outcome === 'partial'
-				? 'ken checked some parts. Ask again to explain the rest.'
-				: home.ended.outcome === 'stopped'
-					? 'You stopped the run.'
-					: "ken's model made nothing to show for that."
-		const reply = home.ended.id
-			? ` <button class="k-link" data-act="open" data-id="${esc(home.ended.id)}" data-key="ended-reply">Read its reply</button>`
-			: ''
-		return `<div class="k-float k-run" role="status"><span>${why}${home.ended.error ? ` ${esc(home.ended.error)}` : ''}${reply}</span>${close('home-ended-close')}</div>`
+		return `<div class="k-float k-run" role="status"><span>${endedWords(home.ended)}</span>${close('home-ended-close')}</div>`
 	}
 	if (home.ended?.kind === 'elsewhere') {
 		return `<div class="k-float k-run" role="status"><span>The run for ${esc(home.ended.level)} ended. <button class="k-link" data-act="home-run-go" data-key="run-go">Go there</button></span>${close('home-ended-close')}</div>`
@@ -250,7 +230,9 @@ const READING = '<p class="k-canvas-line" role="status">Reading the project from
 // Over the folder tree: the run of ken's model under way or what it left to say, or else the way to start one.
 function treeSaidHtml(home, env) {
 	const run = runHtml(home, env)
-	if (run !== '' || env.running) return run
+	// A run that made nothing leaves its notice, and the way to start the run again stays under it.
+	const nothing = home.ended?.kind === 'nothing'
+	if (env.running || (run !== '' && !nothing)) return run
 	if (env.model?.kind !== 'ok') {
 		return '<p class="k-tree-ask">ken has no model to ask, so it cannot name the parts yet. Home says what to set.</p>'
 	}
@@ -260,16 +242,15 @@ function treeSaidHtml(home, env) {
 	}
 	const key = `parts:${home.look.within.join(',')}`
 	const tried = (env.jobs ?? []).findLast((job) => job.key === key && madeNothing(job))
-	const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
 	const button = `<button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>${tried ? 'Try again' : 'Ask ken to name the main parts'}</button>`
-	const failed = tried ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
-	return `<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : cost}</span></p>`
+	const failed = tried && !nothing ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
+	return `${nothing ? run : ''}<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : RUN_COST}</span></p>`
 }
 
 // view is { home, arch, env, brief, column, topViews }: the level and what is laid over it, the canvas's own state,
 // what the page around it is doing, the id of the open brief, whether the window is narrow, and the top level's
 // drawings, which the switch offers at any depth.
-export function architectureHtml({ home, arch, env, brief, column, topViews, text = 'pictures' }) {
+export function architectureHtml({ home, arch, env, brief, column, topViews, processes = [], text = 'pictures' }) {
 	const { look, problem } = home
 	const offered = viewsOffered(home, topViews)
 	const on = home.trail.length > 1 ? 'parts' : viewOn(arch, offered)
@@ -294,9 +275,8 @@ export function architectureHtml({ home, arch, env, brief, column, topViews, tex
 	const layout = levelLayout(look, column)
 	const world = worldOf(layout, inside)
 	const colour = colourOf(home)
-	const processes = processesOf(home)
 	const process = processes.find((each) => each.id === arch.process) ?? null
-	const stops = arch.layer === 'processes' && process?.diagram ? processStops(process.diagram, look.boxes) : null
+	const stops = arch.layer === 'processes' && process ? processStops(process.messages, look.boxes) : null
 	const classes = look.boxes.map((box) => colour(box.name))
 	if (on !== 'parts') {
 		const drawn = viewDrawing({
@@ -334,7 +314,7 @@ export function architectureHtml({ home, arch, env, brief, column, topViews, tex
 		blockHtml(box, i, layout.blocks[i], {
 			home,
 			layer: arch.layer,
-			stops: stops?.byBlock[i] ?? [],
+			stops: stops?.byBlock[i] ?? null,
 			colour: classes[i],
 			picked: brief === partId(look.within, box.name),
 		}),

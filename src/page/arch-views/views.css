@@ -487,7 +487,7 @@
 
 .k-rt-part.is-second .k-rt-face {
 	gap: 2px;
-	padding: 8px 12px;
+	padding: 8px 10px;
 	border: 2.5px dashed var(--k-block-ink);
 	box-shadow: none;
 }
@@ -511,6 +511,12 @@
 	align-items: flex-start;
 	gap: 10px;
 	padding-right: 4px;
+}
+
+/* The small block has one line for its name, so the name gets all the width. */
+.k-rt-part.is-second .k-rt-head {
+	gap: 8px;
+	padding-right: 0;
 }
 
 .k-rt-part .k-blk-icon {
@@ -695,7 +701,8 @@
 	align-items: center;
 	justify-content: center;
 	gap: 2px;
-	padding-top: 18px;
+	/* The words start under the front edge of the cylinder's top, a quarter of the way down. */
+	padding-top: 28px;
 	color: var(--k-block-ink);
 	text-align: center;
 	cursor: pointer;
@@ -747,6 +754,7 @@
 .k-rt-store-kind {
 	font-size: 19.5px;
 	font-weight: 600;
+	line-height: 1.1;
 }
 
 /* A bus: a wide store with a lane per topic. */

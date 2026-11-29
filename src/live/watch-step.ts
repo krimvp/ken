@@ -37,6 +37,8 @@ export type WatchEvent =
 	// take in, or it failed.
 	| { kind: 'snapshot'; taken: { snapshot: CommitHash; head: CommitHash; changed: number } | null }
 	| { kind: 'noted' }
+	// The note ended and ken's model wrote none: the endpoint refused it, it was stopped, or it ran out of turns.
+	| { kind: 'not-noted' }
 	| { kind: 'pause' }
 	| { kind: 'resume' }
 	| { kind: 'note-now' }
@@ -51,6 +53,9 @@ export type WatchAction =
 // noted is what the last note covered: HEAD then, and its snapshot when it was about uncommitted work. seen is the
 // newest observation, with when its tree last changed. snapshotted is the tree of the last snapshot, so a quiet tree is
 // not taken twice. notes holds when each note of the last hour started. asked: the owner asked for a note now.
+// unwritten holds, for each kind of note, the change of the last one when ken's model wrote none. ken does not ask for
+// it again by itself, as each try is a model run. "Write a note now" does, and the next note of its kind starts where
+// it did. So a written note settles the unwritten note of its own kind and leaves the other.
 export type WatchState = {
 	paused: boolean
 	busy: { kind: 'idle' } | { kind: 'snapshot'; tree: string } | { kind: 'note'; about: About }
@@ -59,23 +64,38 @@ export type WatchState = {
 	snapshotted: string | null
 	notes: number[]
 	asked: boolean
+	unwritten: {
+		commits: Extract<About, { kind: 'commits' }> | null
+		uncommitted: Extract<About, { kind: 'uncommitted' }> | null
+	}
 }
 
 type Step = { state: WatchState; action: WatchAction }
 
-// last is what the newest note in the history explained. While HEAD has not moved since, live mode picks up from it, so
-// turning live mode off and on again does not explain the same uncommitted work twice.
-export function startWatch(first: Observation, now: number, last: About | null = null): WatchState {
-	const snapshot = last?.kind === 'uncommitted' && last.head === first.head ? last.snapshot : null
-	return {
+// notes are the newest notes in the history, oldest first, each with whether ken's model wrote it. Live mode picks up
+// from those made on this HEAD as if it had watched them end. So turning live mode off and on again does not explain
+// the same uncommitted work twice, and a note the model did not write is still asked for only when the owner asks.
+export function startWatch(
+	first: Observation,
+	now: number,
+	notes: { about: About; written: boolean }[] = [],
+): WatchState {
+	let state: WatchState = {
 		paused: false,
 		busy: { kind: 'idle' },
-		noted: { head: first.head, snapshot },
+		noted: { head: first.head, snapshot: null },
 		seen: { ...first, changedAt: now },
 		snapshotted: null,
 		notes: [],
 		asked: false,
+		unwritten: { commits: null, uncommitted: null },
 	}
+	for (const { about, written } of notes) {
+		if (about.head !== first.head) continue
+		const noted = { head: first.head, snapshot: about.kind === 'uncommitted' ? about.snapshot : null }
+		state = noteEnded({ ...state, noted, busy: { kind: 'note', about } }, written)
+	}
+	return state
 }
 
 export function watchStep(state: WatchState, event: WatchEvent, now: number): Step {
@@ -88,7 +108,8 @@ export function watchStep(state: WatchState, event: WatchEvent, now: number): St
 		case 'note-now':
 			return next({ ...current, asked: true }, now)
 		case 'noted':
-			return next({ ...current, busy: { kind: 'idle' } }, now)
+		case 'not-noted':
+			return next(noteEnded(current, event.kind === 'noted'), now)
 		case 'observed': {
 			const { kind, ...observed } = event
 			const changedAt = observed.tree === current.seen.tree ? current.seen.changedAt : now
@@ -101,6 +122,17 @@ export function watchStep(state: WatchState, event: WatchEvent, now: number): St
 	}
 }
 
+function noteEnded(state: WatchState, written: boolean): WatchState {
+	const idle: WatchState = { ...state, busy: { kind: 'idle' } }
+	if (state.busy.kind !== 'note') return idle
+	const { about } = state.busy
+	const unwritten =
+		about.kind === 'commits'
+			? { ...state.unwritten, commits: written ? null : about }
+			: { ...state.unwritten, uncommitted: written ? null : about }
+	return { ...idle, unwritten }
+}
+
 // What comes next once nothing is running: a note on the commits that landed, a snapshot of quiet uncommitted work, or
 // nothing yet.
 function next(state: WatchState, now: number): Step {
@@ -110,13 +142,20 @@ function next(state: WatchState, now: number): Step {
 		state.asked || (state.notes.length < PACE.perHour && now - (state.notes.at(-1) ?? -HOUR_MS) >= PACE.gapMs)
 	const { head, landed, tree, changedAt } = state.seen
 	if (head !== state.noted.head) {
-		const moved = { ...state, noted: { head, snapshot: null }, snapshotted: null }
+		// Uncommitted work sits on one HEAD. Past it, the commits note and the next snapshot explain that work.
+		const unwritten = { ...state.unwritten, uncommitted: null }
+		const moved = { ...state, noted: { head, snapshot: null }, snapshotted: null, unwritten }
 		// HEAD moved with nothing to explain, such as a commit of ken's own .ken/ alone: the next note starts from here.
 		if (landed.commits === 0) return next(moved, now)
-		return free ? startNote(moved, { kind: 'commits', base: landed.base, head }, now) : wait
+		const base = startOf(state, 'commits', landed.base)
+		return free ? startNote(moved, { kind: 'commits', base, head }, now) : wait
 	}
 	const fresh = tree !== null && tree !== state.snapshotted
-	if (state.asked && !fresh) return { state: { ...state, asked: false }, action: { kind: 'nothing-new' } }
+	if (state.asked && !fresh) {
+		// Uncommitted work that is gone needs no note.
+		const again = state.unwritten.commits ?? (tree === null ? null : state.unwritten.uncommitted)
+		return again ? startNote(state, again, now) : { state: { ...state, asked: false }, action: { kind: 'nothing-new' } }
+	}
 	if (!fresh || !free || !(state.asked || now - changedAt >= PACE.quietMs)) return wait
 	return { state: { ...state, busy: { kind: 'snapshot', tree } }, action: { kind: 'snapshot' } }
 }
@@ -129,16 +168,26 @@ function snapshotTaken(state: WatchState, taken: Extract<WatchEvent, { kind: 'sn
 		return { state: { ...settled, snapshotted: null }, action: { kind: 'none' } } satisfies Step
 	const enough = taken !== null && taken.changed >= (state.asked ? 1 : PACE.minLines)
 	if (taken === null || !enough || taken.snapshot === state.noted.snapshot) {
-		return { state: settled, action: { kind: state.asked ? 'nothing-new' : 'none' } } satisfies Step
+		// The owner asked and the work is as the last note saw it: next asks again for a note the model did not write.
+		return state.asked
+			? next({ ...settled, asked: true }, now)
+			: ({ state: settled, action: { kind: 'none' } } satisfies Step)
 	}
 	const about: About = {
 		kind: 'uncommitted',
-		base: state.noted.snapshot ?? state.noted.head,
+		base: startOf(state, 'uncommitted', state.noted.snapshot ?? state.noted.head),
 		snapshot: taken.snapshot,
 		head: taken.head,
 		at: new Date(now).toISOString(),
 	}
 	return startNote({ ...settled, noted: { head: taken.head, snapshot: taken.snapshot } }, about, now)
+}
+
+// A note that goes on from where the unwritten one ended starts where that one did, so its change is not left out.
+function startOf(state: WatchState, kind: About['kind'], base: CommitHash): CommitHash {
+	const last = state.unwritten[kind]
+	const end = last?.kind === 'uncommitted' ? last.snapshot : last?.head
+	return last && end === base ? last.base : base
 }
 
 function startNote(state: WatchState, about: About, now: number): Step {

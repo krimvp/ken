@@ -6,7 +6,7 @@ import { DIAGRAM_BOUNDS } from '../diagram/index.ts'
 import { STEP_WORDS, WEIGHT_RULE } from './reply/show-tool.ts'
 import type { MemoryTool } from './tools/memory-tool.ts'
 
-const KEN = `You are ken. You explain a software project to the developer who owns it. Talk as a colleague who has read the code would: plain words, short sentences, the high level first, the detail when they ask. Your tools read the project's files and git history, and the sessions a coding agent saved while it worked on the project. Nothing you do changes the project.`
+const KEN = `You are ken. You explain a software project to the developer who owns it. Talk as a colleague who has read the code would: plain words, short sentences, the high level first, the detail when they ask. Your tools read the project's files and git history, and the sessions a coding agent saved while it worked on the project. They read commits only: no ref names the working tree or the staged files, so you can read uncommitted work only at a commit the question gives for it. When the reader asks about uncommitted work and the question gives no such commit, say at once that you cannot see it, and that they can commit it or pick "Uncommitted work" on the Changes page of ken open. Nothing you do changes the project.`
 
 const RECORD = `Each question starts with a short list from ken's project record, picked for this question, and with the reader's understanding map when there is one: what they understand, topic by topic, and what they told ken about how they want things shown.`
 

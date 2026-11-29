@@ -1,8 +1,8 @@
-// What the page tells ken about what the reader looked at, so ken's idea of what they know grows by itself. A brief
-// ken has explained, open in its drawer with the tab in view, is reported once it has stayed on screen as long as the
-// server says, with how long it stayed. The map decides whether that counts as read. A send that fails is dropped
-// without a word: it must never block or slow the page. When ken wrote a line, the level and the record are read
-// again, so a part's fill moves with no reload.
+// What the page tells ken about what the reader looked at, so ken's idea of what they know grows by itself. The brief
+// of a part or a file that ken has explained, open in its drawer with the tab in view, is reported once it has stayed
+// on screen as long as the server says, with how long it stayed. The map decides whether that counts as read. A send
+// that fails is dropped without a word: it must never block or slow the page. When ken wrote a line, the level and
+// the record are read again, so a part's fill moves with no reload.
 
 // app is the page: its state, render, post, briefPaths, which gives the files of the brief that is open, or null,
 // and rereadKnows, which reads again what ken thinks the reader knows. loads reads the level again.

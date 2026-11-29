@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { readModelConfig } from '../../src/agent/index.ts'
-import { openMap } from '../../src/map/index.ts'
+import { LIST_SAID, openMap } from '../../src/map/index.ts'
 import { fileRecordStore } from '../../src/record/index.ts'
 import { gitRepository } from '../../src/repo/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
@@ -22,12 +22,13 @@ const { root, hashes } = buildRepository(COMMITS)
 const [base = '', head = ''] = hashes
 const NO_KEN_VARIABLES = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('KEN_')))
 
-// Async, because the scripted model answers from this process while ken runs.
-function ken(args: string[], env: Record<string, string | undefined>) {
+// Async, because the scripted model answers from this process while ken runs. typed is what ken reads on standard input.
+function ken(args: string[], env: Record<string, string | undefined>, typed = '') {
 	return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-		execFile('node', [KEN, ...args], { env }, (error, stdout, stderr) => {
+		const child = execFile('node', [KEN, ...args], { env }, (error, stdout, stderr) => {
 			resolve({ code: typeof error?.code === 'number' ? error.code : 0, stdout, stderr })
 		})
+		child.stdin?.end(typed)
 	})
 }
 
@@ -326,8 +327,60 @@ test('ken ask prints a risk the second look withdrew with the line that rules it
 	assert.match(stdout, /No test covers total\.[^\n]*\n {3}ken searched for `test_total` at \w{7} and found nothing\./)
 })
 
+test('a model error goes to stderr, and ken chat exits with 1 when a question it was piped got no reply', async () => {
+	const refused = await scriptedModel([{ status: 401 }, { status: 401 }, { text: 'total adds the items.' }])
+	const env = withModel(refused.baseUrl)
+	const project = buildRepository(COMMITS).root
+
+	const asked = await ken(['ask', 'What does total do?', '--repo', project], env)
+	assert.equal(asked.code, 1, asked.stderr)
+	assert.match(asked.stderr, /^Error: .*401/m)
+	assert.doesNotMatch(asked.stdout, /Error/, 'stdout holds the reply and nothing else')
+
+	const chat = await ken(['chat', '--repo', project], env, 'What does total do?\nAnd for an empty list?\n')
+	assert.match(chat.stderr, /^Error: .*401/m)
+	assert.match(chat.stdout, /total adds the items\./, 'the second question got its reply')
+	assert.equal(chat.code, 1, 'one of the two questions got no reply')
+})
+
+test('a file where ken needs a folder gets one line that names the path, and ken layout makes no folder of its own', async () => {
+	const project = buildRepository(COMMITS).root
+	const home = path.join(mkdtempSync(path.join(tmpdir(), 'ken-home-')), 'not-made-yet')
+	after(() => rmSync(path.dirname(home), { recursive: true, force: true }))
+
+	const layout = await ken(['layout', '--repo', project], { ...NO_KEN_VARIABLES, KEN_HOME: home })
+	assert.equal(layout.code, 0, layout.stderr)
+	assert.ok(!existsSync(home), 'a command that only reads works on a home ken cannot write')
+
+	writeFileSync(path.join(project, '.ken'), 'not a folder\n')
+	const { code, stdout, stderr } = await ken(['record', '--repo', project], NO_KEN_VARIABLES)
+	assert.deepEqual([code, stdout], [2, ''])
+	assert.equal(stderr.trim().split('\n').length, 1, `one line, not a stack trace: ${stderr}`)
+	assert.ok(stderr.includes(path.join(project, '.ken')), `the line names the path: ${stderr}`)
+})
+
+test('a path that is not in the project is refused by ken layout --within and by ken area, not shown as 0 files', async () => {
+	const within = await ken(['layout', '--within', 'no/such', '--repo', root], NO_KEN_VARIABLES)
+	assert.deepEqual([within.code, within.stdout], [2, ''])
+	assert.match(within.stderr, /no\/such/)
+
+	const area = await ken(['area', 'no/such', '--repo', root], NO_KEN_VARIABLES)
+	assert.deepEqual([area.code, area.stdout], [2, ''], 'no list to send a model')
+	assert.match(area.stderr, /no\/such/)
+
+	const real = await ken(['layout', '--within', 'app.py', '--repo', root], NO_KEN_VARIABLES)
+	assert.equal(real.code, 0, real.stderr)
+
+	const later = buildRepository([...COMMITS, { message: 'feat: add docs', files: { 'docs/guide.md': 'Read me.\n' } }])
+	const older = ['layout', '--at', later.hashes[1] ?? '', '--repo', later.root]
+	const listed = await ken(older, NO_KEN_VARIABLES)
+	assert.match(listed.stdout, /docs/, 'the layout at an older commit lists a folder that came later')
+	const opened = await ken([...older, '--within', 'docs'], NO_KEN_VARIABLES)
+	assert.equal(opened.code, 0, `a box the layout lists can be opened: ${opened.stderr}`)
+})
+
 test('ken refuses to start without a model, and says what to set', async () => {
-	const cases = [
+	const cases: { env: Record<string, string | undefined>; names: string[]; secret?: string }[] = [
 		{ env: NO_KEN_VARIABLES, names: ['KEN_MODEL', 'KEN_BASE_URL', 'KEN_API_KEY_ENV'] },
 		{
 			env: {
@@ -348,14 +401,42 @@ test('ken refuses to start without a model, and says what to set', async () => {
 			},
 			names: ['KEN_SHORT_KEY'],
 		},
+		// The key itself where the name of its variable belongs: ken says so and does not print the key.
+		...['sk-fake-1234567890abcdef', 'hf_fakeFAKE1234567890'].map((key) => ({
+			env: { ...NO_KEN_VARIABLES, KEN_MODEL: 'm', KEN_BASE_URL: 'http://127.0.0.1:9/v1', KEN_API_KEY_ENV: key },
+			names: ['KEN_API_KEY_ENV'],
+			secret: key,
+		})),
 	]
-	for (const { env, names } of cases) {
+	for (const { env, names, secret } of cases) {
 		const { code, stdout, stderr } = await ken(['ask', 'What changed?', '--repo', root], env)
 		assert.equal(code, 2, stderr)
 		assert.equal(stdout, '')
 		for (const name of names) assert.ok(stderr.includes(name), `the message names ${name}: ${stderr}`)
+		if (secret) assert.ok(!stderr.includes(secret), `the message does not print the key: ${stderr}`)
 		assert.doesNotMatch(stderr, /^\s+at /m, 'a plain message, not a stack trace')
 	}
+})
+
+test('ken --help prints the usage and ken --version the version of the package, and a known command with a wrong argument is not called unknown', async () => {
+	for (const flag of ['--help', '-h']) {
+		const help = await ken([flag], NO_KEN_VARIABLES)
+		assert.deepEqual([help.code, help.stderr], [0, ''], flag)
+		assert.match(help.stdout, /^Usage:\n {2}ken chat/)
+	}
+	const version = await ken(['--version'], NO_KEN_VARIABLES)
+	const { version: packed } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../package.json'), 'utf8'))
+	assert.deepEqual([version.code, version.stdout], [0, `ken ${packed}\n`])
+
+	for (const args of [['since'], ['who'], ['area'], ['open', '.'], ['follow-up', '--json']]) {
+		const { code, stdout, stderr } = await ken(args, NO_KEN_VARIABLES)
+		const [problem = ''] = stderr.split('\n')
+		assert.deepEqual([code, stdout], [2, ''], args.join(' '))
+		assert.ok(problem.startsWith(`ken ${args[0]} `), `the first line is about the command: ${problem}`)
+		assert.doesNotMatch(problem, /does not know/)
+	}
+	const unknown = await ken(['frob'], NO_KEN_VARIABLES)
+	assert.match(unknown.stderr, /^ken does not know "frob"\./)
 })
 
 test('with no model set, ken gives a line to copy for each common setup, and each line sets a model ken accepts', async () => {
@@ -405,10 +486,30 @@ test('ken catch-up lists the topics whose code changed since the reader understo
 		KEN_HOME: home,
 	})
 
-	assert.equal(code, 2, 'no model, so nothing explains the list')
+	assert.equal(code, 0, 'the list is the whole answer when no model is set')
 	assert.match(stdout, /^- You understood totals .*changed since: app\.py line 2\.$/m)
 	assert.doesNotMatch(stdout, /naming/, 'a topic whose code did not change is not listed')
-	assert.match(stderr, /KEN_MODEL/)
+	assert.match(stderr, /^[^\n]*KEN_MODEL[^\n]*\n$/, 'one line says no model explains the list')
+})
+
+test('a lens shows its reader the list without the line that tells the model who "you" is, and still sends the model that line', async () => {
+	const model = await scriptedModel([{ text: 'Two commits landed.' }])
+	const home = mkdtempSync(path.join(tmpdir(), 'ken-home-'))
+	after(() => rmSync(home, { recursive: true, force: true }))
+
+	const { code, stdout, stderr } = await ken(['since', '3650', '--repo', buildRepository(COMMITS).root], {
+		...withModel(model.baseUrl),
+		KEN_HOME: home,
+	})
+
+	assert.equal(code, 0, `${stderr}${stdout}`)
+	assert.match(stdout, /^- 2 commits: /m)
+	assert.match(stdout, /Two commits landed\./)
+	assert.ok(!stdout.includes('"you" means me'), `the reader is not told who "you" is: ${stdout}`)
+	assert.ok(
+		JSON.stringify(model.requests[0]?.messages).includes(JSON.stringify(LIST_SAID).slice(1, -1)),
+		'the model is',
+	)
 })
 
 test('ken follow-up prints what is open with no model: the decision that needs the owner, and the topic a collaborator changed with their commit', async () => {
@@ -456,7 +557,7 @@ test('ken follow-up prints what is open with no model: the decision that needs t
 		KEN_HOME: home,
 	})
 
-	assert.equal(code, 2, 'no model, so nothing explains the list')
+	assert.equal(code, 0, 'the list is the whole answer when no model is set')
 	assert.match(stdout, /^- A decision needs your call: What does an empty cart cost\? What was chosen: "Zero/m)
 	assert.match(
 		stdout,

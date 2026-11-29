@@ -1,8 +1,8 @@
 import type { JsonObject, JsonValue } from 'aigent/plugin'
 
 // One plain sentence per tool call, such as "Read `src/cli.ts`, lines 100 to 180", for the reader who watches the
-// agent work. The terminal and the page both show it. It runs before the tool checks its arguments, so it reads them
-// leniently and never throws.
+// agent work. The terminal and the page both show it. It reads the arguments leniently and never throws, since a call
+// can end before the tool checks them.
 type Said = {
 	text(name: string): string | undefined
 	line(name: string): number | undefined
@@ -10,40 +10,58 @@ type Said = {
 	has(name: string): boolean
 }
 
-const SENTENCES: Record<string, (args: Said) => string> = {
-	core__load_skill: () => 'Read how to show the requested card',
-	resolve_ref: (args) => `Found ${commitNamed(args.text('ref'))}`,
-	read_file: (args) => `Read ${code(args.text('path'))}${lines(args)}${at(args)}`,
-	list_files: (args) => `Listed the files${under(args)}${at(args)}`,
-	search: (args) => `Searched for ${code(args.text('pattern'))}${under(args)}${at(args)}`,
+// What a lookup did, and the same verb for one that failed: "Read `a.ts`" or "Could not read `a.ts`".
+const TRIED = {
+	Found: 'find',
+	Read: 'read',
+	Listed: 'list',
+	Searched: 'search',
+	'Looked up': 'look up',
+	Kept: 'keep',
+	Used: 'use',
+} as const
+type Lookup = [did: keyof typeof TRIED, what: string]
+
+const LOOKUPS: Record<string, (args: Said) => Lookup> = {
+	core__load_skill: () => ['Read', 'how to show the requested card'],
+	resolve_ref: (args) => ['Found', commitNamed(args.text('ref'))],
+	read_file: (args) => ['Read', `${code(args.text('path'))}${lines(args)}${at(args)}`],
+	list_files: (args) => ['Listed', `the files${under(args)}${at(args)}`],
+	search: (args) => ['Searched', `for ${code(args.text('pattern'))}${under(args)}${at(args)}`],
 	log: (args) => {
 		const base = args.text('base')
 		const head = args.text('head')
-		if (base !== undefined) return `Listed the commits from ${code(ref(base))} to ${code(ref(head ?? 'HEAD'))}`
-		return head === undefined ? 'Listed the latest commits' : `Listed the latest commits up to ${code(ref(head))}`
+		if (base !== undefined) return ['Listed', `the commits from ${code(ref(base))} to ${code(ref(head ?? 'HEAD'))}`]
+		return ['Listed', head === undefined ? 'the latest commits' : `the latest commits up to ${code(ref(head))}`]
 	},
-	blame: (args) => `Looked up who last changed ${code(args.text('path'))}${lines(args)}${at(args)}`,
+	blame: (args) => ['Looked up', `who last changed ${code(args.text('path'))}${lines(args)}${at(args)}`],
 	diff: (args) => {
 		const range = `from ${code(ref(args.text('base')))} to ${code(ref(args.text('head')))}`
 		const path = args.text('path')
-		return path === undefined ? `Read the changes ${range}` : `Read the changes to ${code(path)} ${range}`
+		return ['Read', path === undefined ? `the changes ${range}` : `the changes to ${code(path)} ${range}`]
 	},
-	memory_known: (args) => `Looked up what ken holds on ${code(args.text('about'))}`,
-	memory_level: () => 'Looked up a level of the project in what ken holds',
-	memory_quoted_in: (args) => `Looked up what ken holds that quotes ${code(args.text('path'))}${lines(args)}`,
+	memory_known: (args) => ['Looked up', `what ken holds on ${code(args.text('about'))}`],
+	memory_level: () => ['Looked up', 'a level of the project in what ken holds'],
+	memory_quoted_in: (args) => ['Looked up', `what ken holds that quotes ${code(args.text('path'))}${lines(args)}`],
 	memory_search: (args) => {
 		const words = args.text('words')
-		return words === undefined ? 'Listed entries in the project record' : `Searched what ken holds for ${code(words)}`
+		return words === undefined
+			? ['Listed', 'entries in the project record']
+			: ['Searched', `what ken holds for ${code(words)}`]
 	},
-	list_sessions: () => 'Listed the saved sessions of this project',
+	list_sessions: () => ['Listed', 'the saved sessions of this project'],
 	read_session: (args) => {
 		const message = args.line('message')
 		const at = args.text('at')
 		const part = message !== undefined ? `, around message ${message}` : at !== undefined ? ` near ${code(at)}` : ''
-		return `Read saved session ${code(args.text('session')?.slice(0, 8))}${part}`
+		return ['Read', `saved session ${code(args.text('session')?.slice(0, 8))}${part}`]
 	},
-	search_sessions: (args) => `Searched the saved sessions for ${code(args.text('text'))}`,
-	remember: () => 'Kept a note on how you want things shown',
+	search_sessions: (args) => ['Searched', `the saved sessions for ${code(args.text('text'))}`],
+	remember: () => ['Kept', 'a note on how you want things shown'],
+}
+
+// These two say what the model sent, whatever ken's checks then answer.
+const SENDS: Record<string, (args: Said) => string> = {
 	show: (args) => {
 		const cards = ['claims', 'decisions', 'risks', 'diagrams', 'topics'].reduce((n, list) => n + args.count(list), 0)
 		const sent = [
@@ -68,7 +86,15 @@ const SENTENCES: Record<string, (args: Said) => string> = {
 	},
 }
 
-export function describeCall(name: string, args: JsonObject): string {
+// The sentence to show at this moment of the call, or undefined when it has none. A lookup is said when it ends,
+// since only then is it known whether it found anything: the same line for a commit that exists and a name that is no
+// commit would tell the reader a failed lookup worked. What the model sent is said when the call starts, so it comes
+// before the steps ken's checks add while the call runs.
+export function describeCall(
+	name: string,
+	args: JsonObject,
+	when: 'started' | 'worked' | 'failed',
+): string | undefined {
 	const said: Said = {
 		text(key) {
 			const value = args[key]
@@ -86,7 +112,11 @@ export function describeCall(name: string, args: JsonObject): string {
 			return args[key] !== undefined && args[key] !== null
 		},
 	}
-	return SENTENCES[name]?.(said) ?? `Used the tool ${code(name)}`
+	const sends = SENDS[name]
+	if (sends) return when === 'started' ? sends(said) : undefined
+	if (when === 'started') return undefined
+	const [did, what]: Lookup = LOOKUPS[name]?.(said) ?? ['Used', `the tool ${code(name)}`]
+	return when === 'worked' ? `${did} ${what}` : `Could not ${TRIED[did]} ${what}`
 }
 
 const MAX_SHOWN = 80

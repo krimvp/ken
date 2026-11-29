@@ -11,8 +11,13 @@ export type Paint = (format: Parameters<typeof styleText>[0], text: string) => s
 export const LEGEND = "Plain text is what ken's model says. A part marked [checked] is what ken checked against git."
 
 // Prints one question's events as they arrive: the model's working steps dim, then its reply, words, cards and briefs
-// in the order it gave them. Colour only reaches a terminal: styleText leaves it out for a pipe.
-export async function printQuestion(events: AsyncIterable<ChatEvent>, out: NodeJS.WriteStream): Promise<boolean> {
+// in the order it gave them. An error goes to errors, so a script that keeps the reply does not keep it. Colour only
+// reaches a terminal: styleText leaves it out for a pipe.
+export async function printQuestion(
+	events: AsyncIterable<ChatEvent>,
+	out: NodeJS.WriteStream,
+	errors: NodeJS.WriteStream,
+): Promise<boolean> {
 	const paint: Paint = (format, text) => styleText(format, text, { stream: out })
 	let answered = false
 	const line = (text: string) => out.write(`${text}\n`)
@@ -72,7 +77,7 @@ export async function printQuestion(events: AsyncIterable<ChatEvent>, out: NodeJ
 				break
 			case 'error':
 				endBrief()
-				line(paint('red', `Error: ${event.message}`))
+				errors.write(`${styleText('red', `Error: ${event.message}`, { stream: errors })}\n`)
 				break
 			default:
 				event satisfies never

@@ -2,7 +2,7 @@
 // runs", "How the code is split", and the key. A drawing the project does not have is not offered. With none drawn,
 // the card offers one run of ken's model to draw them. This module also lays out the drawing on show, once per
 // drawing and fold, and says which lines a process lights.
-import { esc, prose } from '../views/format.js'
+import { esc, prose, RUN_COST } from '../views/format.js'
 import { mark, runtimeHtml, runtimePictureHtml, worldHtml } from './drawing.js'
 import { runtimeLayout } from './runtime-layout.js'
 import { worldLayout } from './world-layout.js'
@@ -45,7 +45,7 @@ function askHtml(home, env, label = 'Ask ken to draw where this runs') {
 		return `<p class="k-vw-run" role="status"><span class="k-spin" aria-hidden="true"></span><span><b>${VIEWS_RUN[1]}.</b> <span class="k-clock k-num">${Math.round(env.seconds)} s so far</span></span><button class="k-link" data-act="stop" data-key="views-stop">Stop</button></p>`
 	}
 	if (home.trail.length > 1 || !home.look?.named) return ''
-	const said = env.off ?? "One run of ken's model, a few minutes."
+	const said = env.off ?? RUN_COST
 	return `<p class="k-vw-ask"><button class="k-link" data-act="arch-draw-views" data-key="arch-draw-views"${env.off ? ' disabled' : ''}>${mark('runs')}${label}</button><span class="k-muted">${esc(said)}</span></p>`
 }
 

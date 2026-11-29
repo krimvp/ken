@@ -113,7 +113,9 @@ export function jobsLineHtml(jobs) {
 		const by = job.by === 'reader' ? '<span class="k-job-by">You asked</span>' : ''
 		return `<li class="k-job is-${job.state.kind}"><span class="k-job-title">${prose(sentenceOf(job))}</span>${by}<span class="k-job-state">${stateHtml(job)}</span>${stop}</li>`
 	}
-	const shown = [...jobs.list.filter(live), ...ended.slice(-5).reverse()]
+	// A run ken tried more than once shows once, as it stands now.
+	const last = ended.filter((job) => latest(jobs.list, job))
+	const shown = [...jobs.list.filter(live), ...last.slice(-5).reverse()]
 	const list = shown.length
 		? `<ol class="k-jobs-rows">${shown.map(row).join('')}</ol>`
 		: '<p class="k-muted">ken has nothing left to read.</p>'

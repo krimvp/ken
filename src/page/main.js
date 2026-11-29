@@ -33,7 +33,7 @@ import { freshShell, shellActions } from './shell/shell-actions.js'
 import { checksHtml, quoteCardHtml } from './views/checks.js'
 import { decisionsViewHtml } from './views/decisions.js'
 import { elementKey } from './views/diagram.js'
-import { count, duration, esc, focusLabel, prose, short, when } from './views/format.js'
+import { count, duration, esc, focusLabel, prose, RUN_COST, short, when } from './views/format.js'
 import { changedLine, changedTopics, lensHtml } from './views/map.js'
 import { changedParts, openCount, openViewHtml } from './views/open.js'
 import { cardsOf, isMoved, itemsOf, knowPartHtml, LEGEND, replyHtml, stepCardsHtml } from './views/reply.js'
@@ -428,7 +428,9 @@ async function runEnded(q, saved, onHome) {
 	if (onHome?.kind === 'explain' || onHome?.kind === 'answer') await brief.ended(onHome, made)
 	else if (onHome?.kind === 'draw') await procs.ended(made)
 	else if (onHome?.kind === 'views') await arch.viewsEnded(made)
-	else if (onHome !== null) await level.ended(onHome, made)
+	// A level drawn another way may be a process, which the Processes layer of the canvas lists.
+	else if (onHome !== null)
+		await Promise.all([level.ended(onHome, made), onHome.kind === 'redraw' ? procs.reread() : null])
 }
 
 async function loadRows() {
@@ -1048,6 +1050,12 @@ async function learnStop(t, number, signal) {
 	try {
 		const { states } = await post('/api/map', { signal, topics: stopTopics(step) })
 		q.topics = (q.topics ?? []).map((each) => states.find((state) => state.topic === each.topic) ?? each)
+		// The press counts for the part itself, whatever the map holds on the other topics in its box.
+		const paths = q.reply.tour.stops[number - 1]?.paths ?? []
+		if (signal === 'know' && paths.length > 0) {
+			await post('/api/seen', { did: 'said', paths })
+			await level.recorded()
+		}
 	} catch (error) {
 		state.problem = error.message
 	}
@@ -1421,6 +1429,7 @@ document.addEventListener('keydown', (event) => {
 	if (shell.wrapTab(event)) return
 	if ($('#tip').hidden && shell.key(event)) return
 	if ($('#tip').hidden && ask.key(event)) return
+	if ($('#tip').hidden && chg.key(event)) return
 	if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && state.view === 'question') {
 		const t = walkTurn()
 		if (t === null) return
@@ -1459,6 +1468,7 @@ function resizeBox() {
 	if (box.value !== '') box.style.height = `${box.scrollHeight + 2}px`
 }
 
+$('#composer-cost').textContent = RUN_COST
 $('#ask').addEventListener('submit', (event) => {
 	event.preventDefault()
 	void send({ question: $('#question').value, after: state.replyTo?.id ?? state.replyTo })

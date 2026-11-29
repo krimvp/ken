@@ -103,11 +103,9 @@ export function day(date, now = new Date()) {
 	return `${d} ${MONTHS[month - 1]}${year === now.getFullYear() ? '' : ` ${year}`}`
 }
 
-// What a run of ken's model costs the reader, said the same way beside every button that starts one. Runs measured
-// on a real project took 39 to 92 seconds.
-export const RUN_COST = "One run of ken's model, a minute or two."
-// Naming the parts of the whole project reads the most, so it says so.
-export const NAMING_COST = "One run of ken's model, a few minutes."
+// What a run of ken's model costs the reader, said the same way beside every button that starts one. It names no
+// number, since the time is the model's: measured runs took 30 to 90 seconds on one model and 3 to 16 minutes on another.
+export const RUN_COST = "One run of ken's model, a few minutes."
 
 // A button that runs ken's model, with what that costs beside it.
 export function withCost(button, cost = RUN_COST) {

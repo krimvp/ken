@@ -4,6 +4,7 @@
 // Two tabs hold what waits on the reader with the decisions of the record, and live mode.
 import { partId } from '../brief/concept-id.js'
 import { stepFiles } from '../level/content.js'
+import { endedWords, isThere } from '../level/runs.js'
 import { partClass } from '../project/part-colours.js'
 import { placeParts } from '../project/parts-picture.js'
 import { stepDiffHtml, stepParts, stepWords, walkOf } from '../project/walk.js'
@@ -162,7 +163,13 @@ function storyHtml(home, env) {
 		([act, text, key]) =>
 			`<button class="k-btn${act === 'run-walk' ? '' : ' is-quiet'} k-run-btn" data-act="${act}" data-key="${key}"${env.off ? ' disabled' : ''}><span>${text}</span><small>${RUN_COST}</small></button>`,
 	)
-	return `${working}${story}
+	// A run for this change that made nothing says why, where the reader pressed.
+	const { ended } = home
+	const failed =
+		ended?.kind === 'nothing' && ['story', 'walk'].includes(ended.started.kind) && isThere(ended.started, home)
+			? `<p role="alert">${endedWords(ended)}</p>`
+			: ''
+	return `${working}${failed}${story}
 		${rows.length > 0 ? `<h3 class="k-eyebrow">The change, in ${count(rows.length, 'step', 'steps')}</h3><ol class="k-chg-steps">${rows.join('')}</ol>` : ''}
 		${offers.length > 0 && !working ? `<div class="k-chg-offers">${offers.join('')}</div>${env.off ? `<p class="k-muted">${esc(env.off)}</p>` : ''}` : ''}`
 }

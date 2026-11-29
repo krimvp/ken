@@ -264,7 +264,7 @@ test('the queue says when each waiting job starts and when all end, from how lon
 	const { queue, ask, finish } = harness()
 	queue.want(ask('first'), 'ken')
 	await flush()
-	assert.deepEqual(queue.left(), { jobs: 1, seconds: 60 }, 'a guess before any run of the kind')
+	assert.deepEqual(queue.left(), { jobs: 1, seconds: null }, 'no time before a run of the kind has finished')
 	t.mock.timers.tick(30_000)
 	const finished = finish('first')
 	t.mock.timers.tick(5)
@@ -282,6 +282,13 @@ test('the queue says when each waiting job starts and when all end, from how lon
 	assert.deepEqual(queue.left(), { jobs: 3, seconds: 90 })
 	t.mock.timers.tick(10_000)
 	assert.deepEqual(queue.left(), { jobs: 3, seconds: 80 })
+	t.mock.timers.tick(25_000)
+	assert.deepEqual(
+		queue.left(),
+		{ jobs: 3, seconds: null },
+		'a run that goes on past the usual time ends ken cannot tell when',
+	)
+	assert.equal(queue.view().find((job) => job.key === 'b')?.startsIn, null)
 })
 
 test('no job starts while a running job makes one of the same things, as two briefs of one part would', async () => {

@@ -24,6 +24,11 @@
 		"ken": "bin/ken.js",
 		"ken-claude-endpoint": "bin/ken-claude-endpoint.js"
 	},
+	"files": [
+		"bin",
+		"src",
+		"scripts/claude-endpoint"
+	],
 	"dependencies": {
 		"aigent": "file:vendor/aigent-0.0.0.tgz",
 		"mermaid": "11.17.2"

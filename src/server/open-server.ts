@@ -3,7 +3,7 @@ import { MODEL_EXAMPLE, type ModelFlags } from '../agent/index.ts'
 import { layoutDraft } from '../diagram/index.ts'
 import { readFirstLook, sizeOf } from '../first-look/index.ts'
 import { authorsOf, decide, openItems, sinceChoices, timeRange } from '../follow-up/index.ts'
-import { readerQuestions } from '../history/index.ts'
+import { fileProblem, readerQuestions } from '../history/index.ts'
 import type { JobView, Left } from '../jobs/index.ts'
 import {
 	type ChangeChoice,
@@ -69,6 +69,9 @@ export async function openServer(options: {
 		}
 	}
 	const openNow = async () => openItems(repo, await record.read(), (await map.read(new Date())).states)
+	// decide reads the record and then appends to it, so answers sent at the same moment take turns. The second one
+	// then finds the decision answered and is refused.
+	let lastAnswer: Promise<unknown> = Promise.resolve()
 	const files = await readPageFiles(PAGE_FOLDER, { '/mermaid.min.js': MERMAID_FILE })
 	let port = 0
 	// What plain code says of the project is read once for each HEAD, as every level and Home ask for it.
@@ -211,7 +214,10 @@ export async function openServer(options: {
 		if (where === 'POST /api/seen') {
 			const body = await readJson(request)
 			const sent = body.kind === 'ok' ? readSent(body.value) : body
-			const taken = sent.kind === 'ok' ? await takeSent(seen, layout.repo, sent.sent, new Date()) : sent
+			const taken =
+				sent.kind === 'ok'
+					? await takeSent(seen, layout.repo, (await record.read()).entries, sent.sent, new Date())
+					: sent
 			if (taken.kind === 'refused') return sendJson(response, 400, { message: taken.problem })
 			const { added } = taken
 			if (added === 'missing') return sendJson(response, 400, { message: 'ken wrote no line at that moment.' })
@@ -338,7 +344,9 @@ export async function openServer(options: {
 					message: `Send the id of the decision, an outcome (${OUTCOMES.join(' or ')}), and a note as text.`,
 				})
 			}
-			const decided = await decide(record, { id, note, outcome, now: new Date() })
+			const answer = lastAnswer.then(() => decide(record, { id, note, outcome, now: new Date() }))
+			lastAnswer = answer.catch(() => {})
+			const decided = await answer
 			if (decided.kind !== 'decided') return sendJson(response, 409, { message: decided.problem })
 			return sendJson(response, 200, { decided: decided.entry, open: await openNow() })
 		}
@@ -373,7 +381,7 @@ export async function openServer(options: {
 
 	const server = createServer((request, response) => {
 		route(request, response).catch((error: unknown) => {
-			const message = error instanceof Error ? error.message : String(error)
+			const message = fileProblem(error, options.env) ?? (error instanceof Error ? error.message : String(error))
 			process.stderr.write(`ken could not answer ${request.method} ${request.url}: ${message}\n`)
 			if (!response.headersSent) return sendJson(response, 500, { message })
 			writeLine(response, { kind: 'error', message })
@@ -387,8 +395,14 @@ export async function openServer(options: {
 		})
 	} catch (error) {
 		await project.close()
-		const busy = error instanceof Error && 'code' in error && error.code === 'EADDRINUSE'
-		if (busy) return { kind: 'refused', message: `Port ${options.port} is in use. Give another with --port.` }
+		const code = error instanceof Error && 'code' in error ? error.code : null
+		if (code === 'EADDRINUSE') {
+			return { kind: 'refused', message: `Port ${options.port} is in use. Give another with --port.` }
+		}
+		if (code === 'EACCES') {
+			const message = `Port ${options.port} needs rights you do not have. Give a port from 1024 up with --port.`
+			return { kind: 'refused', message }
+		}
 		throw error
 	}
 	const address = server.address()

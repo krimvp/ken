@@ -30,6 +30,9 @@ type Home = {
 	problem: { message: string } | null
 	ended: { kind: string; level?: string } | null
 }
+const { changesPageHtml }: { changesPageHtml: (view: object) => string } = await import(
+	path.join(HOME, '../changes/changes.js')
+)
 const { freshHome }: { freshHome: (stored: () => null, ui: object) => Home } = await import(
 	path.join(HOME, '../level/level-state.js')
 )
@@ -271,4 +274,29 @@ test('a run is judged against the level it started on: a reader who looked insid
 	await stopped.loads.refresh()
 	await stopped.runs.ended(started, { ...tour, outcome: 'stopped', reply: null })
 	assert.equal(stopped.home.ended?.kind, 'nothing', 'a run that made nothing says so')
+})
+
+test('a story the model endpoint refused says why on Changes, under the change it was asked for and under no other', async () => {
+	const started = { kind: 'story', trail: [{ name: 'Whole project', within: [] }], change: REVIEWED }
+	const refused = 'The model endpoint refused the API key (status 401). It said: Unauthorized'
+	const { home, loads, runs } = pageOn(fromServer)
+	home.change = REVIEWED
+	await loads.refresh()
+	await runs.ended(started, { id: 'q-refused', outcome: 'error', error: refused, reply: null })
+	const changes = () =>
+		changesPageHtml({
+			home,
+			chg: { tab: 'changes', drag: null, typed: '' },
+			env: { off: null, running: null, seconds: 0 },
+			timeline: null,
+			waiting: 0,
+			live: 'off',
+			older: '',
+		})
+	assert.ok(changes().includes(refused), 'the page says what the endpoint said')
+	assert.match(changes(), /data-act="open" data-id="q-refused"/, 'and leads to the whole reply')
+
+	home.change = `${first}..${docs}`
+	await loads.refresh()
+	assert.ok(!changes().includes(refused), 'another change says nothing of that run')
 })

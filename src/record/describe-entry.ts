@@ -15,7 +15,7 @@ export function entryLine(entry: RecordEntry): string {
 			return `${head} "${entry.title}", ${short(entry.range.base)}..${short(entry.range.head)}, ${commits}`
 		}
 		case 'decision':
-			return `${head} "${entry.question}" [${decisionMark(entry)}]${entry.work ? `, in work ${entry.work}` : ''}`
+			return `${head} "${entry.question}" [${decisionMark(entry)}]${withOwner(entry)}${entry.work ? `, in work ${entry.work}` : ''}`
 		case 'topic':
 			return `${head} "${entry.name}"`
 		case 'note':
@@ -36,9 +36,16 @@ export async function describeEntry(
 	signal?: AbortSignal,
 ): Promise<string> {
 	const replacedBy = record.entries.find((other) => other.replaces === entry.id)
-	const lines = [entryLine(entry), `written ${entry.at}`]
+	// A replaced decision no longer waits on the owner: the entry that replaced it says where it stands.
+	const head = entry.kind === 'decision' && replacedBy ? { ...entry, needsOwner: false } : entry
+	const lines = [entryLine(head), `written ${entry.at}`]
 	if (entry.replaces) lines.push(`replaces ${entry.replaces}`)
-	if (replacedBy) lines.push(`replaced by ${replacedBy.id}, which reads return instead`)
+	if (replacedBy) {
+		const answered = replacedBy.kind === 'decision' && replacedBy.answer !== null
+		lines.push(
+			`replaced by ${replacedBy.id}, ${answered ? "which holds the owner's answer" : 'the newer version of this entry'}`,
+		)
+	}
 	switch (entry.kind) {
 		case 'work': {
 			lines.push(`range ${entry.range.base}..${entry.range.head}`, `dates ${entry.first} to ${entry.last}`)
@@ -86,7 +93,13 @@ export async function describeEntry(
 			if (entry.reason) lines.push(`reason: ${entry.reason.text}`, ...entry.reason.quotes.flatMap(quoted))
 			if (entry.rejected.length === 0) lines.push('rejected: none shown in the code or the history')
 			for (const rejected of entry.rejected) lines.push(`rejected: ${rejected.option}, because ${rejected.reason}`)
-			lines.push(`undo: ${entry.undo}`, `needs the owner: ${entry.needsOwner ? 'yes' : 'no'}`)
+			lines.push(`undo: ${entry.undo}`)
+			if (entry.answer) lines.push(...answerLines(entry.answer))
+			else if (!entry.needsOwner) lines.push('needs the owner: no')
+			else
+				lines.push(
+					`needs the owner: ${replacedBy ? 'it did when this was written' : 'yes, and the owner has not answered'}`,
+				)
 			if (entry.topic) lines.push(`topic: ${entry.topic}`)
 			lines.push(...entry.quotes.flatMap(quoted))
 			break
@@ -141,6 +154,26 @@ export function decisionMark(decision: Decision): string {
 	if (decision.logged) return by ? `recorded, logged by ${by}` : 'recorded, logged with ken decide'
 	if (decision.label === 'recorded') return 'recorded from a commit message'
 	return decision.label === 'from-the-session' ? 'from the session' : decision.label
+}
+
+const ANSWERED = {
+	keep: 'the owner kept what was chosen',
+	change: 'the owner asked for a change',
+	none: 'the owner decided',
+}
+
+// Where a decision stands with the owner, for a list: answered, and how, or still waiting on them.
+function withOwner(decision: Decision): string {
+	if (decision.answer) return `, ${ANSWERED[decision.answer.outcome ?? 'none']}`
+	return decision.needsOwner ? ', waits on the owner' : ''
+}
+
+// The owner's answer in the words of a reader who is not the owner: a coding agent and ken's model read this text.
+export function answerLines(answer: NonNullable<Decision['answer']>): string[] {
+	return [
+		`answer: ${ANSWERED[answer.outcome ?? 'none']}, at ${answer.at}`,
+		answer.note === null ? "the owner's note: none" : `the owner's note: ${answer.note}`,
+	]
 }
 
 function quoted(quote: VerifiedQuote): string[] {

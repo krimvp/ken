@@ -6,7 +6,7 @@ import { LIST_SAID, linesText, type TopicState } from '../map/index.ts'
 import type { RecordRead, Who } from '../record/index.ts'
 import type { Range, Repository } from '../repo/index.ts'
 import type { ChangeCommit, OpenItems, OpenTopic } from './open-items.ts'
-import { authorsOf, findAuthor, type PersonChanges, personChanges } from './person.ts'
+import { type Author, authorsOf, findAuthor, type PersonChanges, personChanges } from './person.ts'
 import { type Since, sinceOf, type TimeRange, timeRange } from './time-range.ts'
 import { at, onDay } from './when.ts'
 
@@ -55,6 +55,7 @@ export async function rangeLens(
 }
 
 const MAX_LISTED = 20
+const MAX_AUTHORS = 10
 
 const WHO: Record<Who, string> = {
 	owner: 'you',
@@ -100,10 +101,10 @@ export function personQuestion({ author, range, commits, topics }: PersonChanges
 		commits.length === 0
 			? [`- ${author.name} made no commit ${when}.`]
 			: [
-					`- ${author.name} <${author.email}> (${who}) made ${count(commits.length)} from ${short(range.base)} to ${short(range.head)}:`,
+					`- ${author.name} <${author.email}> (${who}) made ${count(commits.length)} ${ends(range)}:`,
 					...commits.slice(0, MAX_LISTED).map((c) => `- ${short(c.hash)} ${at(c.date)}: ${c.subject}`),
 					...(commits.length > MAX_LISTED ? [`- and ${commits.length - MAX_LISTED} older ones`] : []),
-					...(range.fromFirst ? [fromFirst(range)] : []),
+					...fromFirst(range),
 				]
 	const known = topics.map(
 		({ state, commits: touched }) =>
@@ -133,10 +134,10 @@ export function rangeQuestion(range: TimeRange, record: RecordRead, userEmail: s
 	)
 	return {
 		text: [
-			`What happened ${when}, from ${short(range.base)} to ${short(range.head)}?`,
+			`What happened ${when}, ${ends(range)}?`,
 			LIST_SAID,
-			`- ${count(range.commits.length)}: ${authors.map((author) => `${author.commits} by ${author.name}`).join(', ')}.`,
-			...(range.fromFirst ? [fromFirst(range)] : []),
+			`- ${count(range.commits.length)}: ${authorsSaid(authors)}.`,
+			...fromFirst(range),
 			...(work.length === 0
 				? ['- The record has no piece of work in this range yet.']
 				: work
@@ -148,6 +149,16 @@ export function rangeQuestion(range: TimeRange, record: RecordRead, userEmail: s
 		].join('\n'),
 		empty: false,
 	}
+}
+
+// Who made the commits, the most commits first. One person can commit under two emails, so this counts by name.
+function authorsSaid(authors: Author[]): string {
+	const byName = new Map<string, number>()
+	for (const author of authors) byName.set(author.name, (byName.get(author.name) ?? 0) + author.commits)
+	const sorted = [...byName].sort(([, a], [, b]) => b - a)
+	const shown = sorted.slice(0, MAX_AUTHORS).map(([name, commits]) => `${commits} by ${name}`)
+	const more = sorted.length - shown.length
+	return [...shown, ...(more > 0 ? [`and ${more} more ${more === 1 ? 'author' : 'authors'}`] : [])].join(', ')
 }
 
 // "Ask ken to name these parts" and "Name them again" on the picture of the project. The level as the reader sees it now is the
@@ -487,8 +498,14 @@ export function sinceWords(since: Since): string {
 	return 'since my last question'
 }
 
-function fromFirst(range: TimeRange): string {
-	return `- No commit is older than the start, so the range starts at the first commit, ${short(range.base)}, and leaves it out.`
+// A project with one commit has no two ends to name.
+function ends(range: TimeRange): string {
+	return range.base === range.head ? `in ${short(range.head)}` : `from ${short(range.base)} to ${short(range.head)}`
+}
+
+function fromFirst(range: TimeRange): string[] {
+	if (!range.fromFirst || range.base === range.head) return []
+	return [`- No commit is older than the start, so the project's first commit, ${short(range.base)}, is counted too.`]
 }
 
 function commitsSaid(commits: ChangeCommit[]): string {

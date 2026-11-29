@@ -100,3 +100,62 @@ test('a quote of the line next to a deleted line does not cover the deletion', a
 		'src/queue.ts:10',
 	])
 })
+
+test('a quote made at a commit inside the change covers the block where its lines stand at the end of the change', async () => {
+	const cache = (get: string[], clear: string, size: 'none' | 'last' | 'first') => {
+		const sized = ['export function size() {', '\treturn store.size', '}', '']
+		return [
+			'const store = new Map()',
+			'',
+			...(size === 'first' ? sized : []),
+			'export function get(key) {',
+			...get,
+			'\treturn store.get(key)',
+			'}',
+			'',
+			'export function clear() {',
+			clear,
+			'\tstore.clear()',
+			'}',
+			...(size === 'last' ? ['', ...sized.slice(0, 3)] : []),
+			'',
+		].join('\n')
+	}
+	const built = buildRepository([
+		{
+			message: 'feat: start',
+			files: { 'src/cache.ts': cache([], '\tlog()', 'none'), 'src/old.ts': 'export const a = 1\nexport const b = 2\n' },
+		},
+		{
+			message: 'feat: count hits and tell the size',
+			files: { 'src/cache.ts': cache(['\thits += 1'], '\thits = 0', 'last') },
+		},
+		{
+			message: 'refactor: size first, a cleared count is unknown, b goes',
+			files: { 'src/cache.ts': cache(['\thits += 1'], '\thits = -1', 'first'), 'src/old.ts': 'export const a = 1\n' },
+		},
+	])
+	const changed = gitRepository(built.root)
+	const coveredBy = async (path: string, text: string) => {
+		const quote = await checkQuote(changed, { path, commit: 'HEAD~1', text })
+		if (quote.kind !== 'verified') assert.fail(`fixture quote not verified: ${quote.kind}`)
+		const result = await checkCoverage(changed, { base: 'HEAD~2', head: 'HEAD' }, [quote.quote])
+		if (result.kind !== 'ok') assert.fail(result.kind)
+		return result.covered.flatMap(({ hunk }) => hunk.lines).filter((line) => line.length > 1)
+	}
+
+	assert.deepEqual(
+		{
+			'lines the last commit pushed down': await coveredBy('src/cache.ts', '\thits += 1'),
+			'a line the last commit changed again': await coveredBy('src/cache.ts', '\thits = 0'),
+			'lines the last commit moved': await coveredBy('src/cache.ts', 'export function size() {\n\treturn store.size'),
+			'a line the last commit deleted': await coveredBy('src/old.ts', 'export const b = 2'),
+		},
+		{
+			'lines the last commit pushed down': ['+\thits += 1'],
+			'a line the last commit changed again': [],
+			'lines the last commit moved': ['+export function size() {', '+\treturn store.size', '+}'],
+			'a line the last commit deleted': ['-export const b = 2'],
+		},
+	)
+})

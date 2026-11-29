@@ -196,7 +196,12 @@ function explainHtml(brief, env, ui) {
 	}
 	if (run?.kind === 'explain' && run.concept === brief.id) return workingHtml(run, env)
 	if (!brief.explain) {
-		return `<div class="k-unexplained"><p>ken's model has not ${what} yet.</p></div>`
+		// A part has no run to offer only when its code left its paths.
+		const said =
+			brief.kind === 'part' || brief.kind === 'file'
+				? `The code of ${brief.name} is no longer at the paths ken's model named, so ken cannot ${brief.explained ? 'update this brief' : 'explain it'}. To name the parts again, press "Draw it another way" on the Architecture page.`
+				: `ken's model has not ${what} yet.`
+		return `<div class="k-unexplained"><p>${esc(said)}</p></div>`
 	}
 	const current = brief.checkedAt
 		? brief.staleFiles

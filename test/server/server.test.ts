@@ -673,6 +673,31 @@ test('"I have decided" through the server reads only the decision and a note, so
 	assert.notEqual(decision.answer?.at, forged.answer.at, 'ken sets when the owner answered')
 })
 
+test('two answers to one decision sent at the same moment write one answer, and the other is refused', async () => {
+	const { repo, entries } = await projectWith([
+		{
+			kind: 'decision',
+			question: 'How long does a retry wait?',
+			chosen: 'A fixed 100 ms',
+			reason: { text: 'One fixed wait is the simplest that works.', quotes: [] },
+			rejected: [],
+			undo: 'easy',
+			needsOwner: true,
+			quotes: [{ path: 'src/retry.ts', commit: 'HEAD', text: '\t\tsleep(100)' }],
+			work: null,
+		},
+	])
+	const server = await open(tempFolder('ken-home-'), null, repo)
+	const answer = (note: string) =>
+		send(server, '/api/decided', { body: { decision: entries[0]?.id, note, outcome: 'keep' } }).response
+
+	const sent = await Promise.all([answer('first'), answer('second')])
+
+	assert.deepEqual(sent.map(({ status }) => status).sort(), [200, 409])
+	const { entries: written } = await fileRecordStore(repo, gitRepository(repo)).read()
+	assert.equal(written.filter((entry) => entry.kind === 'decision' && entry.answer !== null).length, 1)
+})
+
 test('the layout comes from git with no model: the query picks the commit, a commit the project does not have is refused, and the state names the top-level parts', async () => {
 	const server = await open(tempFolder('ken-home-'), null)
 

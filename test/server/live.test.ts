@@ -260,11 +260,15 @@ test('turning live mode off and on again does not explain the same uncommitted w
 		(each) => each.notes.length > 0 && each.status === 'watching',
 	)
 	const usage = noted.notes[0].entry.usage
-	assert.deepEqual(noted.spent, { notes: 1, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens })
+	assert.deepEqual(noted.spent, { notes: 1, runs: 1, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens })
 
 	await live(server, 'off')
 	const again = await live(server, 'on')
-	assert.deepEqual(again.spent, { notes: 0, inputTokens: 0, outputTokens: 0 }, 'the note came before live was on again')
+	assert.deepEqual(
+		again.spent,
+		{ notes: 0, runs: 0, inputTokens: 0, outputTokens: 0 },
+		'the note came before live was on again',
+	)
 	assert.ok(again.since > noted.notes[0].entry.askedAt)
 	await live(server, 'note-now')
 	const after = await until(
@@ -274,6 +278,45 @@ test('turning live mode off and on again does not explain the same uncommitted w
 	assert.equal(after.said, 'Nothing new since the last note.')
 	assert.equal(after.notes.length, 1)
 	assert.equal(model.requests.length, 2, 'no model call for work a note already explained')
+})
+
+test('a note the model endpoint refused counts as a run and not as a note, and is written when the owner asks again, also after live mode was off', async () => {
+	const { root, hashes } = buildRepository([{ message: 'feat: retry', files: { 'src/retry.ts': RETRY } }])
+	const [first = ''] = hashes
+	const home = tempFolder('ken-home-')
+	writeFileSync(path.join(root, 'src/retry.ts'), WAITING)
+	const snapshot = await takeSnapshot(await openSnapshots(home, gitRepository(root), root), gitRepository(root), root)
+	if (snapshot.kind !== 'taken') return assert.fail('there is uncommitted work to take')
+	const model = await scriptedModel([
+		{ status: 429 },
+		{ status: 429 },
+		noteAbout(first, snapshot.commit, 'Retries now wait.'),
+		{ text: 'Done.' },
+	])
+	const server = await open(home, model.baseUrl, root)
+	// Presses "Write a note now" and waits for the run it starts to end, or for ken to say there is nothing to write.
+	const press = async (runs: number) => {
+		await live(server, 'note-now')
+		return await until(
+			() => live(server),
+			(each) => (each.spent.runs === runs && each.status === 'watching') || each.said?.startsWith('Nothing new'),
+		)
+	}
+
+	await live(server, 'on')
+	const refused = await press(1)
+	assert.deepEqual([refused.notes[0]?.entry.outcome, refused.spent.notes, refused.spent.runs], ['error', 0, 1])
+	const again = await press(2)
+	assert.deepEqual(
+		[again.said, again.spent.runs],
+		['There is no note on the last change.', 2],
+		'ken asked its model again',
+	)
+
+	await live(server, 'off')
+	await live(server, 'on')
+	const written = await press(1)
+	assert.deepEqual([written.said, written.notes[0]?.entry.outcome, written.spent.notes], [null, 'answered', 1])
 })
 
 test('a note opened as a question shows a short title, and the lines that tell the agent where the snapshot is stay out of what the page lists', async () => {

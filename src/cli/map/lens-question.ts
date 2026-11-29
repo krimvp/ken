@@ -24,6 +24,10 @@ export async function lensQuestion(
 	if (lens.kind === 'area') {
 		const area = parsePath(lens.path)
 		if (area.kind !== 'ok') return { kind: 'refused', message: `Name a folder or a file: ${area.reason}.` }
+		const head = await repo.resolve('HEAD')
+		if (head.kind !== 'ok' || (await repo.objectIds(head.commit, [area.path]))[0] === null) {
+			return { kind: 'refused', message: `There is no ${area.path} in the project at HEAD.` }
+		}
 		return { kind: 'ok', text: areaQuestion(area.path, states, record, onDay), empty: false }
 	}
 	if (lens.kind === 'follow-up') return { kind: 'ok', ...openQuestion(await openItems(repo, record, states)) }

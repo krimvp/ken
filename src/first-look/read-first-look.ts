@@ -9,8 +9,10 @@ import { readmeAbout } from './readme.ts'
 // it is a template ken does not read.
 export type DeployFile = { file: string; holds: string }
 
-// The commits on the main line in the last days, by how many people, and when the newest landed.
-export type Activity = { days: number; commits: number; authors: number; last: string | null }
+// The commits that landed on the main line in the last days, by how many people wrote them, and when the newest
+// landed. A merge is not counted, since the commits it brings are, as in a span of time the reader picks. counted is
+// null when git lists more for those days than ken reads at once: no count is given, since 0 would be false.
+export type Activity = { days: number; counted: { commits: number; authors: number } | null; last: string | null }
 
 // about is the README's first paragraph, a quote ken found in git. Each fact is null or empty where the project does
 // not say it.
@@ -26,13 +28,12 @@ export type FirstLook = {
 	activity: Activity
 }
 
-// The lines of each text file, and the paths each recent commit touched, so any folder can be sized from them.
+// The lines of each text file, and the paths each recent commit touched, so any folder can be sized from them. recent is
+// empty when the recent commits were more than ken reads, and the page then says nothing of a folder's commits.
 export type Sizes = { lines: Map<string, number>; recent: string[][] }
 
 export const RECENT_DAYS = 30
 const DAY = 86_400_000
-// The main line is read this far back for the recent commits.
-const MOST_COMMITS = 500
 // ken's own record is not the project's code.
 const RECORD = /^\.ken(\/|$)/
 
@@ -41,15 +42,16 @@ export async function readFirstLook(
 	head: CommitHash,
 	now: Date,
 ): Promise<{ look: FirstLook; sizes: Sizes }> {
-	const [listed, counted, line] = await Promise.all([
+	const since = new Date(now.getTime() - RECENT_DAYS * DAY).toISOString()
+	const [listed, counted, newest, landed] = await Promise.all([
 		repo.listFiles(head),
 		repo.lineCounts(head),
-		repo.mainLine(head, MOST_COMMITS),
+		repo.mainLine(head, 1),
+		repo.landedSince(head, since),
 	])
 	const files = (listed.kind === 'ok' ? listed.paths : []).filter((file) => !RECORD.test(file))
 	const lines = new Map([...(counted.kind === 'ok' ? counted.lines : [])].filter(([file]) => !RECORD.test(file)))
-	const since = now.getTime() - RECENT_DAYS * DAY
-	const recentCommits = (line.kind === 'ok' ? line.commits : []).filter((each) => Date.parse(each.date) >= since)
+	const recentCommits = landed.kind === 'ok' ? landed.commits.filter((each) => each.parents.length < 2) : null
 	const [manifests, about, deploy] = await Promise.all([
 		readManifests(repo, head, new Set(files)),
 		readmeAbout(repo, head, files),
@@ -64,12 +66,14 @@ export async function readFirstLook(
 		deploy,
 		activity: {
 			days: RECENT_DAYS,
-			commits: recentCommits.length,
-			authors: new Set(recentCommits.map((each) => each.email.toLowerCase())).size,
-			last: line.kind === 'ok' ? (line.commits[0]?.date ?? null) : null,
+			counted: recentCommits && {
+				commits: recentCommits.length,
+				authors: new Set(recentCommits.map((each) => each.email.toLowerCase())).size,
+			},
+			last: newest.kind === 'ok' ? (newest.commits[0]?.date ?? null) : null,
 		},
 	}
-	return { look, sizes: { lines, recent: recentCommits.map((each) => each.paths) } }
+	return { look, sizes: { lines, recent: (recentCommits ?? []).map((each) => each.paths) } }
 }
 
 // The lines under the paths, and how many recent commits touched a file there.

@@ -5,7 +5,7 @@ import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
 import { fileRecordStore } from '../record/index.ts'
 import { findRoot, gitRepository, parsePath, type Repository } from '../repo/index.ts'
-import { projectSessions } from '../transcripts/index.ts'
+import { projectSessions, secretHider } from '../transcripts/index.ts'
 import { SHORTEN_PROMPT, type Shorten, shortened, shortenQuestion } from './brief/shorten-lines.ts'
 import type { ChatEvent, Cost } from './chat-event.ts'
 import { briefParts, forRecord, lensOf, readLimit } from './lens/lens.ts'
@@ -89,9 +89,7 @@ export async function startChat(options: {
 	thread?: boolean
 }): Promise<{ kind: 'ok'; chat: Chat } | { kind: 'no-repository'; message: string }> {
 	const found = await findRoot(options.directory)
-	if (found.kind !== 'ok') {
-		return { kind: 'no-repository', message: `${options.directory} is not inside a git repository.` }
-	}
+	if (found.kind !== 'ok') return found
 	const project = gitRepository(found.root)
 	const repo = options.snapshots ? gitRepository(found.root, { alternate: options.snapshots }) : project
 	const sessions = projectSessions(found.root, options.env)
@@ -126,6 +124,8 @@ export async function startChat(options: {
 	const { reader } = options
 	const gate = { sources: { repo, sessions }, store, project, map: reader?.map ?? null }
 	const { model, baseUrl, apiKeyEnv } = options.model
+	const hide = secretHider({ ...options.env, KEN_API_KEY_ENV: apiKeyEnv })
+	const failed = (message: string) => modelError(message, baseUrl, hide)
 	const chatId = randomUUID()
 	const thread = threadMemory(reader?.readSaved, reader?.memory !== undefined)
 	// A question's own session: a lens's tools and prompt, or every tool and the whole prompt.
@@ -298,9 +298,12 @@ export async function startChat(options: {
 		let proposedOnly = false
 		const unsubscribe = session.subscribe((event) => {
 			if (event.type === 'text' && !wantsBrief) events.push({ kind: 'text', delta: event.delta })
-			if (event.type === 'tool_start') {
-				const name = event.call.plugin === 'core' ? event.call.name : event.call.tool
-				events.push({ kind: 'tool', name, step: describeCall(name, event.call.args) })
+			if (event.type === 'tool_start' || event.type === 'tool_end') {
+				const call = event.type === 'tool_start' ? event.call : event.result.call
+				const name = call.plugin === 'core' ? call.name : call.tool
+				const when = event.type === 'tool_start' ? 'started' : accepted(event.result.outcome) ? 'worked' : 'failed'
+				const step = describeCall(name, call.args, when)
+				if (step !== undefined) events.push({ kind: 'tool', name, step })
 			}
 			// revise_risks has told the model it is out of attempts. Stopping here keeps a model that ignores that from
 			// spending more turns.
@@ -447,7 +450,7 @@ export async function startChat(options: {
 			const unreviewed = current.held.splice(0).map((risk) => riskItem({ ...risk, unreviewed: true }))
 			file([...current.pending.splice(0), ...unreviewed])
 			const coverage = wantsBrief ? briefCoverage(current.items, wanted) : null
-			const ending = endOf(result, current, coverage?.outcome ?? null)
+			const ending = endOf(result, current, coverage?.outcome ?? null, failed)
 			if (ending.kind === 'done' && ending.outcome === 'no-answer' && proposedOnly) ending.outcome = 'tool-proposal'
 			if (
 				ending.kind === 'done' &&
@@ -594,21 +597,63 @@ function endOf(
 	result: RunResult,
 	round: Round,
 	coverage: ReturnType<typeof briefCoverage>['outcome'] | null,
+	failed: (message: string) => string,
 ): ChatEvent {
 	if (result.stop === 'aborted') return { kind: 'error', message: STOPPED }
 	if (coverage === 'partial' || (coverage === 'incomplete' && result.stop !== 'error'))
 		return { kind: 'done', outcome: coverage }
 	if (coverage !== 'incomplete' && round.items.length > 0) return { kind: 'done', outcome: 'answered' }
-	if (result.stop === 'error') return { kind: 'error', message: modelError(result.message), model: true }
+	if (result.stop === 'error') return { kind: 'error', message: failed(result.message), model: true }
 	return { kind: 'done', outcome: result.stop === 'max_turns' ? 'out-of-turns' : 'no-answer' }
 }
 
-// aigent says "429: {...}" for a request the endpoint refused, and the error itself for one that never reached it.
-function modelError(message: string): string {
-	const status = Number(/^(\d{3}):/.exec(message)?.[1])
-	if (status === 429 || status === 503) return `The model endpoint is busy: ${status}.`
-	if (status >= 400) return `The model endpoint failed the request: ${status}.`
-	return `ken could not reach the model: ${message}`
+// aigent says "429: {...}" or "429 words" for a request the endpoint refused, and the error itself for one that never
+// reached it. A refusal ends with the endpoint's own words, since they say what to fix: on one line, cut, and with
+// anything that looks like a key hidden. The page splits the sentence at SAID (src/page/views/states.js).
+const SAID = ' It said: '
+const MOST_SAID = 300
+const REFUSALS: Record<number, string> = {
+	401: 'refused the API key',
+	404: 'has no such model, or ken has the wrong address for it',
+	429: 'refused the request because a limit was reached',
+}
+
+function modelError(message: string, baseUrl: string, hide: (text: string) => string): string {
+	// The sentence goes into the history and onto the page, so the address is shown without the login it may hold.
+	const address = new URL(baseUrl)
+	address.username = ''
+	address.password = ''
+	// The SDK's sentence for this case tells its reader to configure undici. ken sets no time limit of its own: this
+	// one is Node's fetch, which waits 5 minutes for the headers of an answer.
+	if (message.includes('timed out waiting for response headers'))
+		return `The model endpoint at ${address.href} took the request and sent no answer, so ken stopped waiting.`
+	// Words from outside go on one line, cut, with keys hidden. A terminal acts on a control character, such as the
+	// one that starts a colour or a new window title.
+	const shown = (words: string) => {
+		const line = hide(words)
+			.replace(/[\s\p{Cc}]+/gu, ' ')
+			.trim()
+		return line.length > MOST_SAID ? `${line.slice(0, MOST_SAID)}...` : line
+	}
+	const refused = /^([45]\d\d)\b:?\s*(.*)$/s.exec(message)
+	// With no status the request may never have arrived, or the endpoint sent an error inside an answer it started.
+	if (!refused) return `The request to the model at ${address.href} failed: ${shown(message)}`
+	const status = Number(refused[1])
+	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
+	const said = shown(wordsOf(refused[2] ?? ''))
+	return `The model endpoint ${what} (status ${status}).${said === '' ? '' : SAID + said}`
+}
+
+// The message of a JSON error body, or the body as it came. The SDK writes "status code (no body)" for an empty one.
+function wordsOf(body: string): string {
+	if (body === 'status code (no body)') return ''
+	try {
+		const parsed: unknown = JSON.parse(body)
+		const named = typeof parsed === 'object' && parsed !== null && 'message' in parsed ? parsed.message : null
+		return typeof named === 'string' ? named : body
+	} catch {
+		return body
+	}
 }
 
 // Turns aigent's listener calls into the stream ask returns.

@@ -73,12 +73,6 @@ export function besideCanvas(q, drawn) {
 	return { ...q, reply: { ...q.reply, items } }
 }
 
-// The elements of a diagram a reader steps through: those the drawing numbers. The participants of a sequence have
-// no number, so its path is its messages.
-export function diagramPath(diagram) {
-	return (diagram?.elements ?? []).filter((element) => element.numbered)
-}
-
 // The files a step changed, from the changed blocks its quotes fall on, each with its lines added and removed.
 export function stepFiles(step, limit) {
 	const files = new Map()

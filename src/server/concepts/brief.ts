@@ -14,7 +14,7 @@ import {
 	under,
 } from '../../layout/index.ts'
 import type { Knows } from '../../map/index.ts'
-import { decisionMark, type RecordRead, sameName } from '../../record/index.ts'
+import { answerLines, decisionMark, type RecordRead, sameName } from '../../record/index.ts'
 import { type CommitHash, parsePath } from '../../repo/index.ts'
 import {
 	arrowId,
@@ -88,6 +88,8 @@ export type Brief = {
 	quotes?: BriefQuote[]
 	why?: string
 	replacedBy?: string
+	// The owner's answer to a decision, as the record prints it for a reader who is not the owner.
+	answer?: string[]
 	reasonSource?: string
 	reasonQuotes?: NonNullable<Decided['reason']>['quotes']
 	inside?: Named[]
@@ -249,7 +251,8 @@ export function conceptReads(layout: LayoutSources, history: History) {
 			...fields,
 			staleFiles: await stalePoints(look.head, fields.points),
 			minutes: told ? fields.minutes : minutesFor([line, ...connections, ...written]),
-			explain: { lens: { kind: 'explain', within: look.within, part: box.name } },
+			// ken's model cannot read a part whose code left its paths, so its brief offers no run.
+			explain: box.state === 'gone' ? null : { lens: { kind: 'explain', within: look.within, part: box.name } },
 			questions: questionsAbout(id, written, all.answers),
 			decisions: decisionsOf(all.read, (decision) => fileQuotes(decision.quotes).some((quote) => inPart(quote.path))),
 			sideways: {
@@ -371,6 +374,7 @@ export function conceptReads(layout: LayoutSources, history: History) {
 			why: decision.reason?.text ?? '',
 			reasonSource: decisionMark(decision),
 			...(later ? { replacedBy: decisionId(later.id) } : {}),
+			...(decision.answer ? { answer: answerLines(decision.answer) } : {}),
 			reasonQuotes: decision.reason?.quotes ?? [],
 		}
 	}

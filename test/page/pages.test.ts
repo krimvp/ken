@@ -7,7 +7,8 @@ import { fileRecordStore } from '../../src/record/index.ts'
 import { gitRepository } from '../../src/repo/index.ts'
 import { buildRepository, OWNER } from '../fixtures/build-repository.ts'
 import { SHOP } from '../fixtures/drawings.ts'
-import { call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
+import { ask, call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
+import { reply, scriptedModel } from '../fixtures/scripted-model.ts'
 
 // The page is plain JavaScript in the browser, so the test loads it by path and says what it expects to find.
 const PAGE = path.join(import.meta.dirname, '../../src/page')
@@ -33,7 +34,7 @@ type Answer = { ok: boolean; status: number; body: object }
 const { briefStore }: { briefStore: (app: object) => { get: (id: string, then: () => void) => Found } } = await import(
 	path.join(PAGE, 'brief/briefs.js')
 )
-const { processStops }: { processStops: (diagram: object, boxes: object[]) => { count: number; byBlock: number[][] } } =
+const { processStops }: { processStops: (steps: object[], boxes: object[]) => { count: number; byBlock: number[][] } } =
 	await import(path.join(PAGE, 'architecture/layers.js'))
 type Home = { trail: Step[]; change: string; look: object | null; changes: object[] }
 const { freshHome }: { freshHome: (stored: () => null, ui: object) => Home } = await import(
@@ -180,30 +181,36 @@ test('a drawn process numbers the parts it passes through in the order of its st
 		{ name: 'Engine', paths: ['src/engine'] },
 		{ name: 'Sandbox', paths: ['src/sandbox.ts'] },
 	]
-	const step = (number: number, file: string | null) => ({
-		number,
-		numbered: true,
-		text: `step ${number}`,
-		quotes: file ? [{ path: file, startLine: 1, endLine: 1, text: 'x' }] : [],
+	const step = (n: number, ...files: string[]) => ({
+		n,
+		line: `step ${n}`,
+		quotes: files.map((path) => ({ path, startLine: 1, endLine: 1, text: 'x' })),
 	})
-	const diagram = {
-		elements: [
-			step(1, 'src/pi.ts'),
-			step(2, 'src/engine/call.ts'),
-			step(3, 'src/engine/gate.ts'),
-			step(4, 'README.md'),
-			step(5, null),
-			step(6, 'src/pi.ts'),
-			{ number: 7, numbered: false, text: 'Host', quotes: [] },
-		],
-	}
-	const stops = processStops(diagram, boxes)
-	assert.deepEqual(stops.byBlock, [[1, 3], [2], []], 'a part the process comes back to has both its numbers')
-	assert.equal(stops.count, 3, 'two steps in a row in one part are one stop, and a step in no part is none')
+	const steps = [
+		step(1, 'src/pi.ts'),
+		step(2, 'src/engine/call.ts'),
+		step(3, 'src/engine/gate.ts'),
+		step(4, 'README.md'),
+		step(5),
+		step(6, 'src/pi.ts', 'src/sandbox.ts', 'src/pi.ts'),
+		step(7, 'src/sandbox.ts'),
+	]
+	const stops = processStops(steps, boxes)
+	assert.deepEqual(
+		stops.byBlock,
+		[[1, 6], [2], [6, 7]],
+		'a part the process comes back to has the number of each step that stops there, once, as the Processes page numbers them, and a step that quotes a call and the code it reaches stops in both parts',
+	)
+	assert.equal(
+		stops.count,
+		5,
+		'two steps in a row in one part are one stop, a step in no part is none, and a step after one that went to another part and back is a stop of its own',
+	)
 })
 
-// A project with two parts ken's model named, and a later commit that touches one of them.
-async function namedProject() {
+// A project with two parts ken's model named, and a later commit that touches one of them. baseUrl is a scripted
+// model's, for a test that asks a question.
+async function namedProject(baseUrl: string | null = null) {
 	const startStore = "import { start } from '../store/db.ts'\nstart()"
 	const waitForStore = "import { ready } from '../store/db.ts'\nawait ready()"
 	const { root } = buildRepository([
@@ -249,7 +256,7 @@ async function namedProject() {
 		'project',
 	)
 	if (drawn.kind !== 'appended') assert.fail(drawn.problems.join(' '))
-	const server = await openKen(root, readerHome())
+	const server = await openKen(root, readerHome(), baseUrl)
 	const read = async (url: string): Promise<Answer> => {
 		const { status, text } = await call(server, url)
 		return { ok: status === 200, status, body: JSON.parse(text) }
@@ -319,8 +326,25 @@ test('a reader can follow the same parts, runtime and system connections in word
 	assert.match(page('parts', 'words', 'drawing'), /Read as text/)
 })
 
-test('the canvas draws a level it read from a real server, and the changes layer says what each part changed', async () => {
-	const { server, read } = await namedProject()
+test('the canvas draws a level it read from a real server, the changes layer says what each part changed, and the processes layer numbers the parts of a process ken drew in a reply', async () => {
+	const said = (from: string, to: string, text: string, file: string, quoted: string) => ({
+		from,
+		to,
+		text,
+		quotes: [{ path: file, commit: 'HEAD', text: quoted }],
+	})
+	const diagram = {
+		kind: 'sequence',
+		title: 'A run starts the store',
+		label: 'inferred',
+		participants: [{ name: 'run' }, { name: 'db' }],
+		messages: [
+			said('run', 'db', 'starts the store', 'src/core/run.ts', 'start()'),
+			said('db', 'run', 'keeps what it holds', 'src/store/db.ts', 'keep()'),
+		],
+	}
+	const model = await scriptedModel(reply('A run starts the store.', { diagrams: [diagram] }))
+	const { server, read } = await namedProject(model.baseUrl)
 	const state = { home: freshHome(() => null, { unfolded: new Set() }), rows: [] }
 	const app = {
 		state,
@@ -353,6 +377,13 @@ test('the canvas draws a level it read from a real server, and the changes layer
 	assert.match(changed, /store .*1 file/, 'the part the commit touched says how many files')
 	assert.match(changed, /core .*No change/, 'and the other says it did not change')
 
+	await ask(server, { question: 'How does a run start the store?' })
+	const { processes } = await json(server, '/api/processes')
+	Object.assign(arch, { layer: 'processes', process: processes[0]?.id })
+	const lit = textOf(architectureHtml({ home: state.home, arch, env, brief: null, column: false, processes }))
+	assert.match(lit, /A run starts the store/, 'the layer names the process the Processes page lists')
+	assert.match(lit, /core step 1 .*store step 2 /, 'and numbers each part in the order the process passes through it')
+
 	Object.assign(state.home, { trail: [WHOLE, { name: 'store', within: ['src/store'] }], change: 'none' })
 	arch.layer = null
 	await loads.refresh()
@@ -360,6 +391,21 @@ test('the canvas draws a level it read from a real server, and the changes layer
 	const inside = architectureHtml({ home: state.home, arch, env, brief: null, column: true, topViews: SHOP })
 	assert.match(inside, /data-view="runtime"/, 'the reader can return to the runtime from inside an unnamed folder')
 	assert.match(inside, /data-view="world"/)
+})
+
+test('a naming run that failed leaves the way to try it again under what it said', async () => {
+	const { read } = await namedProject()
+	const state = { home: freshHome(() => null, { unfolded: new Set() }), rows: [] }
+	const app = { state, render() {}, read, post: () => null, fromView: () => null, stored: () => null }
+	Object.assign(state.home, { trail: [WHOLE, { name: 'store', within: ['src/store'] }], change: 'none' })
+	await homeLoads(app).refresh()
+	const refused = 'The model endpoint refused the API key (status 401).'
+	Object.assign(state.home, { ended: { kind: 'nothing', outcome: 'error', error: refused, id: 'q-refused' } })
+	const arch = { layer: null, process: null, drawOpen: false, tree: new Map() }
+	const env = { off: null, running: null, seconds: 0, model: { kind: 'ok' }, jobs: [] }
+	const canvas = architectureHtml({ home: state.home, arch, env, brief: null, column: false })
+	assert.ok(canvas.includes(refused), 'the place says why the run made nothing')
+	assert.match(canvas, /data-act="run-name"/, 'and still offers the run')
 })
 
 // What a reader reads on a page: its text without the markup.
@@ -473,6 +519,28 @@ test('Changes offers what landed since the reader last looked once, as the serve
 	landNow(root, 1)
 	const { changes } = await pagesOf(root, home, () => 'none')
 	assert.equal(changes.match(/Since you( last)? looked/g)?.length, 1)
+})
+
+test('a project whose one commit landed today is offered no span as a change: Home still counts the commit, and Changes says why it shows none', async () => {
+	const { root } = buildRepository([{ message: 'feat: start', files: { 'src/core/run.ts': 'run()\n' } }])
+	// The fixture dates its commits in January, so the one commit is made again, now.
+	execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--amend', '--no-edit', '--date=now'], {
+		cwd: root,
+		env: { ...process.env, GIT_COMMITTER_EMAIL: OWNER.email },
+	})
+	let offered: { kind: string }[] = []
+	// With no span offered, the Changes page opens on the last 7 days.
+	const { home, changes } = await pagesOf(root, readerHome(), (choices) => {
+		offered = choices
+		return 'since:7d'
+	})
+	assert.deepEqual(
+		offered.filter((choice) => choice.kind === 'since'),
+		[],
+		'no commit is before the first one, so a span that holds only it has no change to lay over the picture',
+	)
+	assert.match(home, /\b1 commit in the last 90 days/)
+	assert.match(changes, /The only commit in the last 7 days is the first commit of this project/)
 })
 
 test('a part that changed since the reader looked at it is counted the same on Home, in what waits on them, and by the server', async () => {

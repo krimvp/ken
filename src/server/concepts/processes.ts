@@ -12,7 +12,8 @@ import { type BriefQuote, fileQuotes } from './told.ts'
 export type PartRef = { id: string; name: string; paths: string[] }
 
 // from and to are indexes into lanes. part is the part a message's quoted lines are in, else the part of the lane it
-// starts at. drawn is the day ken drew it.
+// starts at. A message that quotes lines in more than one part, the call and the code it reaches, stands in the part
+// of the lane it goes to when it quotes a line there, then of the lane it starts at. drawn is the day ken drew it.
 export type Process = {
 	id: string
 	name: string
@@ -47,8 +48,11 @@ export function drawnOf(
 
 export function processOf({ id, diagram, at }: Drawn, parts: PartRef[]): Process {
 	const { nodes, edges } = nodesAndEdges(diagram)
-	const holding = (quotes: BriefQuote[]) =>
-		parts.find((part) => quotes.some((quote) => part.paths.some((place) => under(quote.path, place))))?.id ?? null
+	const holders = (quotes: BriefQuote[]) =>
+		parts.flatMap((part) =>
+			quotes.some((quote) => part.paths.some((place) => under(quote.path, place))) ? [part.id] : [],
+		)
+	const holding = (quotes: BriefQuote[]) => holders(quotes)[0] ?? null
 	const laneOf = (name: string) =>
 		Math.max(
 			0,
@@ -65,14 +69,10 @@ export function processOf({ id, diagram, at }: Drawn, parts: PartRef[]): Process
 	const messages = edges.map((edge, k) => {
 		const quotes = fileQuotes(edge.quotes)
 		const from = laneOf(edge.from)
-		return {
-			n: k + 1,
-			from,
-			to: laneOf(edge.to),
-			line: edge.text,
-			part: holding(quotes) ?? lanes[from]?.part ?? null,
-			quotes,
-		}
+		const to = laneOf(edge.to)
+		const held = holders(quotes)
+		const part = [lanes[to]?.part, lanes[from]?.part].find((end) => end && held.includes(end))
+		return { n: k + 1, from, to, line: edge.text, part: part ?? held[0] ?? lanes[from]?.part ?? null, quotes }
 	})
 	return { id, name: diagram.title, steps: messages.length, drawn: at.slice(0, 10), lanes, messages }
 }

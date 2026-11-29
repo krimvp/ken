@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
-import { cpSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -11,9 +11,10 @@ const checkout = path.join(import.meta.dirname, '../..')
 const prefix = mkdtempSync(path.join(tmpdir(), 'ken-prefix-'))
 after(() => rmSync(prefix, { recursive: true, force: true }))
 const installed = path.join(prefix, 'lib/node_modules/ken')
-for (const folder of ['bin', 'src', 'scripts']) {
-	cpSync(path.join(checkout, folder), path.join(installed, folder), { recursive: true })
-}
+// The copy holds what the "files" list of package.json puts in the package, so a file ken needs and the list leaves
+// out fails here.
+const { files }: { files: string[] } = JSON.parse(readFileSync(path.join(checkout, 'package.json'), 'utf8'))
+for (const each of files) cpSync(path.join(checkout, each), path.join(installed, each), { recursive: true })
 cpSync(path.join(checkout, 'package.json'), path.join(installed, 'package.json'))
 symlinkSync(path.join(checkout, 'node_modules'), path.join(installed, 'node_modules'))
 
