@@ -100,10 +100,10 @@ export function personQuestion({ author, range, commits, topics }: PersonChanges
 		commits.length === 0
 			? [`- ${author.name} made no commit ${when}.`]
 			: [
-					`- ${author.name} <${author.email}> (${who}) made ${count(commits.length)} from ${short(range.base)} to ${short(range.head)}:`,
+					`- ${author.name} <${author.email}> (${who}) made ${count(commits.length)} ${ends(range)}:`,
 					...commits.slice(0, MAX_LISTED).map((c) => `- ${short(c.hash)} ${at(c.date)}: ${c.subject}`),
 					...(commits.length > MAX_LISTED ? [`- and ${commits.length - MAX_LISTED} older ones`] : []),
-					...(range.fromFirst ? [fromFirst(range)] : []),
+					...fromFirst(range),
 				]
 	const known = topics.map(
 		({ state, commits: touched }) =>
@@ -133,10 +133,10 @@ export function rangeQuestion(range: TimeRange, record: RecordRead, userEmail: s
 	)
 	return {
 		text: [
-			`What happened ${when}, from ${short(range.base)} to ${short(range.head)}?`,
+			`What happened ${when}, ${ends(range)}?`,
 			LIST_SAID,
 			`- ${count(range.commits.length)}: ${authors.map((author) => `${author.commits} by ${author.name}`).join(', ')}.`,
-			...(range.fromFirst ? [fromFirst(range)] : []),
+			...fromFirst(range),
 			...(work.length === 0
 				? ['- The record has no piece of work in this range yet.']
 				: work
@@ -487,8 +487,14 @@ export function sinceWords(since: Since): string {
 	return 'since my last question'
 }
 
-function fromFirst(range: TimeRange): string {
-	return `- No commit is older than the start, so the range starts at the first commit, ${short(range.base)}, and leaves it out.`
+// A project with one commit has no two ends to name.
+function ends(range: TimeRange): string {
+	return range.base === range.head ? `in ${short(range.head)}` : `from ${short(range.base)} to ${short(range.head)}`
+}
+
+function fromFirst(range: TimeRange): string[] {
+	if (!range.fromFirst || range.base === range.head) return []
+	return [`- No commit is older than the start, so the project's first commit, ${short(range.base)}, is counted too.`]
 }
 
 function commitsSaid(commits: ChangeCommit[]): string {

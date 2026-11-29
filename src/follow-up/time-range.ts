@@ -9,8 +9,9 @@ export type Since =
 	| { kind: 'question'; askedAt: string; head: string | null }
 
 // A span of time as a range of commits: what landed on the main line after base, up to head. start is when the span
-// begins. fromFirst says no commit is older than the start, so the range begins at the project's first commit and
-// leaves that one commit out. commits leaves out merges, since the commits a merge brings are listed themselves.
+// begins. fromFirst says no commit is older than the start, so base is the project's first commit, and commits holds
+// it too, though a diff from base leaves it out. commits leaves out merges, since the commits a merge brings are
+// listed themselves.
 export type TimeRange = {
 	since: Since
 	start: string
@@ -71,11 +72,15 @@ export async function timeRange(
 	const before = asked?.kind === 'ok' ? asked.commit : await repo.before(head.commit, start, signal)
 	const base = before ?? (await repo.firstCommit(signal))
 	if (base === null) return { kind: 'refused', problem: 'The project has no commits yet.' }
-	const logged = base === head.commit ? null : await repo.log({ base, head: head.commit }, signal)
-	if (logged?.kind === 'too-large') {
+	const [logged, first] = await Promise.all([
+		base === head.commit ? null : repo.log({ base, head: head.commit }, signal),
+		before === null ? repo.mainLine(base, 1, signal) : null,
+	])
+	if (logged?.kind === 'too-large' || first?.kind === 'too-large') {
 		return { kind: 'refused', problem: 'That span holds too many commits to read. Pick a shorter one.' }
 	}
-	const commits = (logged?.commits ?? []).filter((commit) => commit.parents.length < 2)
+	const landed = [...(logged?.commits ?? []), ...(first?.commits ?? [])]
+	const commits = landed.filter((commit) => commit.parents.length < 2)
 	return { kind: 'ok', range: { since, start, base, head: head.commit, fromFirst: before === null, commits } }
 }
 
@@ -100,7 +105,7 @@ export type Anchor = 'visit' | 'question' | 'commit' | 'days'
 const SPANS_DAYS = [7, 30, 90]
 
 // The spans that hold at least one commit, in this order: since the reader last looked, since their own last commit,
-// then the last 7, 30 and 90 days, without a span that holds the same commits as one before it. visit is when ken last
+// then the last 7, 30 and 90 days, without a span that starts at the same commit as one before it. visit is when ken last
 // recorded that the reader looked at the project and the commit it was at then. Without one, their last question
 // stands for it: asked is the reader's questions, oldest first.
 export async function sinceChoices(

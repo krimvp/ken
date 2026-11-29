@@ -157,7 +157,7 @@ test("when the reader's last question was asked at a commit the history no longe
 	const { wayIn } = await json(server, '/api/layout')
 	assert.equal(wayIn.suggested, 'learn')
 	assert.equal(wayIn.facts.learn, '1 folder')
-	assert.match(wayIn.facts['catch-up'], /^1 commit /, 'a commit did land in the last days')
+	assert.match(wayIn.facts['catch-up'], /^2 commits /, 'the first commit, amended just now, and the new one landed')
 })
 
 test('a GitHub merge is named by its pull request number, not by the branch it came from, in the review fact and in a question about it', async () => {
