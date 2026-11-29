@@ -104,7 +104,8 @@ export function askActions(app) {
 			}
 			if (!page?.lines?.length) app.brief.close()
 			render()
-			$('#ask-title')?.focus()
+			// With no model the box cannot send, so the heading takes the keyboard and the reader meets the reason first.
+			$(state.model?.kind === 'ok' ? '#ask-text' : '#ask-title')?.focus()
 		},
 		'ask-close': close,
 		'ask-earlier'() {
