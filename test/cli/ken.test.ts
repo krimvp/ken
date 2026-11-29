@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -363,6 +363,27 @@ test('ken refuses to start without a model, and says what to set', async () => {
 		if (secret) assert.ok(!stderr.includes(secret), `the message does not print the key: ${stderr}`)
 		assert.doesNotMatch(stderr, /^\s+at /m, 'a plain message, not a stack trace')
 	}
+})
+
+test('ken --help prints the usage and ken --version the version of the package, and a known command with a wrong argument is not called unknown', async () => {
+	for (const flag of ['--help', '-h']) {
+		const help = await ken([flag], NO_KEN_VARIABLES)
+		assert.deepEqual([help.code, help.stderr], [0, ''], flag)
+		assert.match(help.stdout, /^Usage:\n {2}ken chat/)
+	}
+	const version = await ken(['--version'], NO_KEN_VARIABLES)
+	const { version: packed } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../../package.json'), 'utf8'))
+	assert.deepEqual([version.code, version.stdout], [0, `ken ${packed}\n`])
+
+	for (const args of [['since'], ['who'], ['area'], ['open', '.'], ['follow-up', '--json']]) {
+		const { code, stdout, stderr } = await ken(args, NO_KEN_VARIABLES)
+		const [problem = ''] = stderr.split('\n')
+		assert.deepEqual([code, stdout], [2, ''], args.join(' '))
+		assert.ok(problem.startsWith(`ken ${args[0]} `), `the first line is about the command: ${problem}`)
+		assert.doesNotMatch(problem, /does not know/)
+	}
+	const unknown = await ken(['frob'], NO_KEN_VARIABLES)
+	assert.match(unknown.stderr, /^ken does not know "frob"\./)
 })
 
 test('with no model set, ken gives a line to copy for each common setup, and each line sets a model ken accepts', async () => {

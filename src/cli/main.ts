@@ -6,6 +6,7 @@
 // sessions Claude Code saved for the project. None of these needs a model. "ken open" serves the page on 127.0.0.1.
 // The lenses print their list with no model, then ask the agent when one is set. "ken live" writes notes in the
 // terminal while a coding agent works, as "ken open --live" does on the page.
+import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import {
@@ -20,7 +21,7 @@ import {
 } from '../agent/index.ts'
 import { drawn } from '../diagram/index.ts'
 import type { RecordEntry } from '../record/index.ts'
-import { decide } from './decide.ts'
+import { decide, optionProblem } from './decide.ts'
 import { watchLive } from './live.ts'
 import { lensQuestion } from './map/lens-question.ts'
 import { mapOf, printMap } from './map/print-map.ts'
@@ -46,6 +47,8 @@ const USAGE = `Usage:
   ken decide --question <text> --chosen <text> --reason <text> --undo <how easy> [...]
   ken decide --json < decision.json
   ken sessions [<id>] [--repo <path>] [--json]
+  ken --help
+  ken --version
 
 Name the model with --model, --base-url and --api-key-env,
 or with KEN_MODEL, KEN_BASE_URL and KEN_API_KEY_ENV.
@@ -57,6 +60,15 @@ async function main(argv: string[]): Promise<number> {
 	if (parsed.kind === 'usage') {
 		process.stderr.write(`${parsed.problem}\n\n${USAGE}\n`)
 		return 2
+	}
+	if (parsed.kind === 'help') {
+		process.stdout.write(`${USAGE}\n`)
+		return 0
+	}
+	if (parsed.kind === 'version') {
+		const packageJson = readFileSync(new URL('../../package.json', import.meta.url), 'utf8')
+		process.stdout.write(`ken ${JSON.parse(packageJson).version}\n`)
+		return 0
 	}
 	const { values } = parsed
 	if (parsed.kind === 'record') return await printRecord(values.repo ?? process.cwd(), parsed.id, values.json === true)
@@ -112,8 +124,32 @@ async function main(argv: string[]): Promise<number> {
 	}
 }
 
+// What each command takes after its name: the arguments it needs, each in the words that name it when it is missing,
+// whether one more may follow, and whether it prints JSON.
+const COMMANDS = {
+	chat: { needs: [], json: false },
+	ask: { needs: ['a question in quotes, as in: ken ask "What changed last week?"'], json: true },
+	record: { needs: [], oneMore: true, json: true },
+	sessions: { needs: [], oneMore: true, json: true },
+	map: { needs: [], json: true },
+	layout: { needs: [], json: true },
+	'catch-up': { needs: [], json: false },
+	area: { needs: ['a folder or a file, as in: ken area src/api'], json: false },
+	'follow-up': { needs: [], json: false },
+	who: { needs: ["an author's name or email, as in: ken who ada@example.com"], json: false },
+	since: { needs: ['a day or a number of days, as in: ken since 2026-11-01 or ken since 14d'], json: false },
+	open: { needs: [], json: false },
+	live: { needs: [], json: false },
+} satisfies Record<string, { needs: string[]; oneMore?: true; json: boolean }>
+
+function isCommand(name: string): name is keyof typeof COMMANDS {
+	return Object.hasOwn(COMMANDS, name)
+}
+
 function parseCommand(argv: string[]) {
 	const options = {
+		help: { type: 'boolean', short: 'h' },
+		version: { type: 'boolean' },
 		repo: { type: 'string' },
 		json: { type: 'boolean' },
 		port: { type: 'string' },
@@ -126,38 +162,57 @@ function parseCommand(argv: string[]) {
 		'base-url': { type: 'string' },
 		'api-key-env': { type: 'string' },
 	} as const
+	const usage = (problem: string) => ({ kind: 'usage', problem }) as const
 	let parsed: ReturnType<typeof parseArgs<{ args: string[]; options: typeof options; allowPositionals: true }>>
 	try {
 		parsed = parseArgs({ args: argv, options, allowPositionals: true })
 	} catch (error) {
-		return { kind: 'usage', problem: error instanceof Error ? error.message : String(error) } as const
+		return usage(optionProblem('ken', error))
 	}
 	const { values, positionals } = parsed
 	const [command, ...rest] = positionals
-	if (command === 'chat' && rest.length === 0 && !values.json) return { kind: 'chat', values } as const
-	if (command === 'ask' && rest.length === 1 && rest[0]) return { kind: 'ask', values, question: rest[0] } as const
-	if (command === 'ask') return { kind: 'usage', problem: 'ken ask takes one question, in quotes.' } as const
-	if (command === 'record' && rest.length <= 1) return { kind: 'record', values, id: rest[0] } as const
-	if (command === 'sessions' && rest.length <= 1) return { kind: 'sessions', values, id: rest[0] } as const
-	if (command === 'map' && rest.length === 0) return { kind: 'map', values } as const
-	if (command === 'layout' && rest.length === 0) return { kind: 'layout', values } as const
-	if (command === 'catch-up' && rest.length === 0 && !values.json) return { kind: 'catch-up', values } as const
-	if (command === 'area' && rest.length === 1 && rest[0] && !values.json) {
-		return { kind: 'area', values, path: rest[0] } as const
+	if (values.help || command === 'help') return { kind: 'help' } as const
+	if (values.version) return { kind: 'version' } as const
+	if (command === undefined) return usage('Name a command.')
+	if (!isCommand(command)) return usage(`ken does not know "${command}".`)
+	const { needs, json, oneMore }: { needs: string[]; json: boolean; oneMore?: true } = COMMANDS[command]
+	const missing = needs.findIndex((_, at) => !rest[at])
+	if (missing !== -1) return usage(`ken ${command} needs ${needs[missing]}`)
+	const extra = rest.slice(needs.length + (oneMore ? 1 : 0))
+	if (extra.length > 0) {
+		const quotes = needs.length > 0 ? ' Put quotes around an argument that has spaces.' : ''
+		return usage(`ken ${command} does not take "${extra.join(' ')}".${quotes}`)
 	}
-	if (command === 'follow-up' && rest.length === 0 && !values.json) return { kind: 'follow-up', values } as const
-	if (command === 'who' && rest.length === 1 && rest[0] && !values.json) {
-		return { kind: 'who', values, author: rest[0], since: values.since ?? 'question' } as const
+	if (values.json && !json) return usage(`ken ${command} has no --json.`)
+	const [first = ''] = rest
+	// One case per command: a kind that names two commands would not narrow in main.
+	switch (command) {
+		case 'chat':
+			return { kind: 'chat', values } as const
+		case 'ask':
+			return { kind: 'ask', values, question: first } as const
+		case 'record':
+			return { kind: 'record', values, id: rest[0] } as const
+		case 'sessions':
+			return { kind: 'sessions', values, id: rest[0] } as const
+		case 'map':
+			return { kind: 'map', values } as const
+		case 'layout':
+			return { kind: 'layout', values } as const
+		case 'area':
+			return { kind: 'area', values, path: first } as const
+		case 'who':
+			return { kind: 'who', values, author: first, since: values.since ?? 'question' } as const
+		case 'since':
+			return { kind: 'since', values, since: first } as const
+		case 'open':
+			return { kind: 'open', values } as const
+		case 'live':
+			if (values.live) return usage('ken live is live mode in the terminal, so it takes no --live.')
+			return { kind: 'live', values } as const
+		default:
+			return { kind: command, values } as const
 	}
-	if (command === 'since' && rest.length === 1 && rest[0] && !values.json) {
-		return { kind: 'since', values, since: rest[0] } as const
-	}
-	if (command === 'open' && rest.length === 0 && !values.json) return { kind: 'open', values } as const
-	if (command === 'live' && rest.length === 0 && !values.json && !values.live) return { kind: 'live', values } as const
-	return {
-		kind: 'usage',
-		problem: command ? `ken does not know "${positionals.join(' ')}".` : 'Name a command.',
-	} as const
 }
 
 async function talk(chat: Chat): Promise<number> {

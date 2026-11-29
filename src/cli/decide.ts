@@ -68,7 +68,8 @@ export async function decide(argv: string[]): Promise<number> {
 	try {
 		values = parseArgs({ args: argv, options: OPTIONS }).values
 	} catch (error) {
-		return cannotRun(optionProblem(error))
+		const problem = optionProblem('ken decide', error)
+		return cannotRun(problem.endsWith('--label.') ? `${problem} ken sets the label itself.` : problem)
 	}
 	if (values.help) {
 		process.stdout.write(`${DECIDE_USAGE}\n`)
@@ -244,12 +245,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function optionProblem(error: unknown): string {
+// Node's own line for an unknown option tells the user to write "--" before it, which is never what they meant.
+export function optionProblem(command: 'ken' | 'ken decide', error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error)
 	const unknown = error instanceof Error && 'code' in error && error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION'
 	const name = /'(-[^']*)'/.exec(message)?.[1]
-	if (!unknown || name === undefined) return `ken decide could not read its options: ${message}`
-	return `ken decide has no option ${name}.${name === '--label' ? ' ken sets the label itself.' : ''}`
+	if (!unknown || name === undefined) return `${command} could not read its options: ${message}`
+	return `${command} has no option ${name}.`
 }
 
 async function readInput(): Promise<string | null> {
