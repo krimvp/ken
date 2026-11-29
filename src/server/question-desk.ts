@@ -366,7 +366,7 @@ export function questionDesk(
 			(entry) => entry.about !== undefined && since !== null && entry.askedAt >= since,
 		)
 		return {
-			notes: ran.filter((entry) => entry.outcome === 'answered').length,
+			notes: ran.filter((entry) => 'reply' in entry).length,
 			runs: ran.length,
 			inputTokens: ran.reduce((n, entry) => n + (entry.usage?.inputTokens ?? 0), 0),
 			outputTokens: ran.reduce((n, entry) => n + (entry.usage?.outputTokens ?? 0), 0),

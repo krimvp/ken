@@ -97,7 +97,7 @@ export function liveRunner(deps: {
 				said = null
 				for (const listener of listeners) listener({ kind: 'writing', about: action.about })
 				const earlier = (await desk.notes(EARLIER_NOTES)).flatMap(({ entry }) =>
-					entry.outcome === 'answered'
+					'reply' in entry
 						? [{ at: entry.askedAt.slice(11, 16), summary: firstWords(entry.reply.items, EARLIER_CHARS) }]
 						: [],
 				)
@@ -109,9 +109,10 @@ export function liveRunner(deps: {
 				}
 				const view = await desk.note(chat, action.about, noteQuestion(action.about, facts), signal)
 				if (view === null) return
-				if (view.noNote !== null) said = 'There is no note on the last change.'
+				const written = 'reply' in view.entry
+				if (!written) said = 'There is no note on the last change.'
 				for (const listener of listeners) listener({ kind: 'note', view })
-				return apply({ kind: view.noNote === null ? 'noted' : 'not-noted' })
+				return apply({ kind: written ? 'noted' : 'not-noted' })
 			}
 			default:
 				return action satisfies never
@@ -125,9 +126,7 @@ export function liveRunner(deps: {
 			state = startWatch(
 				seen,
 				Date.now(),
-				notes.flatMap(({ entry }) =>
-					entry.about ? [{ about: entry.about, written: entry.outcome === 'answered' }] : [],
-				),
+				notes.flatMap(({ entry }) => (entry.about ? [{ about: entry.about, written: 'reply' in entry }] : [])),
 			)
 		}
 		apply({ kind: 'observed', ...seen })
