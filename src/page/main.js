@@ -1048,6 +1048,12 @@ async function learnStop(t, number, signal) {
 	try {
 		const { states } = await post('/api/map', { signal, topics: stopTopics(step) })
 		q.topics = (q.topics ?? []).map((each) => states.find((state) => state.topic === each.topic) ?? each)
+		// The press counts for the part itself, whatever the map holds on the other topics in its box.
+		const paths = q.reply.tour.stops[number - 1]?.paths ?? []
+		if (signal === 'know' && paths.length > 0) {
+			await post('/api/seen', { did: 'said', paths })
+			await level.recorded()
+		}
 	} catch (error) {
 		state.problem = error.message
 	}
