@@ -168,7 +168,7 @@ npm run ken -- open
 npm run ken -- open --repo ../my-project --port 4242
 ```
 
-`open --live` starts the page with live mode on; the switch on the Live tab of the Changes page turns it on and off too. `live` runs it in the terminal instead: it prints what it sees now, then each note as ken writes it, until Ctrl-C. Both need a model, and each note is one question to it. "Pause" holds the notes, "Write a note now" asks for one at once, and "Open as a question" on a note asks for the full answer on that change.
+`open --live` starts the page with live mode on; the switch on the Live tab of the Changes page turns it on and off too. `live` runs it in the terminal instead: it prints what it sees now, then each note as ken writes it, until Ctrl-C. Both need a model, and each note is one short question to it: ken puts the change in the question, so most notes take one request. A note asks the model for little reasoning, with the field `reasoning_effort: low`. If your endpoint refuses that field, set `KEN_NOTE_EFFORT=off`; `medium` or `high` asks for more. "Pause" holds the notes, "Write a note now" asks for one at once, and "Open as a question" on a note asks for the full answer on that change.
 
 ```sh
 npm run ken -- open --live --repo ../my-project
