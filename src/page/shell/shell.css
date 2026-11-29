@@ -862,6 +862,14 @@ body {
 		left: 8px;
 	}
 
+	/* The search box is too narrow here for a name, so the list takes the width of the screen. */
+	.k-found {
+		position: fixed;
+		top: calc(var(--k-bar) - 3px);
+		right: 16px;
+		left: 16px;
+	}
+
 	.k-bar h1 {
 		max-width: 38vw;
 	}
