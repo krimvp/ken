@@ -33,7 +33,6 @@ export async function openSnapshots(home: string, repo: Repository, root: string
 	if (first === null) throw new Error(`${root} has no commits, so ken has nothing to take a snapshot on top of`)
 	const objects = path.join(home, 'projects', first, 'snapshots')
 	if ((await folderBytes(objects)) > BOUNDS.storeBytes) await rm(objects, { recursive: true, force: true })
-	await mkdir(objects, { recursive: true })
 	// A plain read: rev-parse writes nothing. The common folder holds the objects of every worktree of the project.
 	const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
 		cwd: root,
@@ -59,6 +58,8 @@ export async function takeSnapshot(
 	const line = await repo.mainLine(head, 1, signal)
 	const date = line.kind === 'ok' ? line.commits[0]?.date : undefined
 
+	// Made here and not when the store is opened, so a command that only reads needs no folder it can write.
+	await mkdir(store.objects, { recursive: true })
 	const index = path.join(path.dirname(store.objects), `snapshot-index-${randomUUID()}`)
 	const git = storeGit(store, root, index, date ?? new Date(0).toISOString())
 	try {

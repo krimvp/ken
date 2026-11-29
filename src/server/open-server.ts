@@ -3,7 +3,7 @@ import { MODEL_EXAMPLE, type ModelFlags } from '../agent/index.ts'
 import { layoutDraft } from '../diagram/index.ts'
 import { readFirstLook, sizeOf } from '../first-look/index.ts'
 import { authorsOf, decide, openItems, sinceChoices, timeRange } from '../follow-up/index.ts'
-import { readerQuestions } from '../history/index.ts'
+import { fileProblem, readerQuestions } from '../history/index.ts'
 import type { JobView, Left } from '../jobs/index.ts'
 import {
 	type ChangeChoice,
@@ -381,7 +381,7 @@ export async function openServer(options: {
 
 	const server = createServer((request, response) => {
 		route(request, response).catch((error: unknown) => {
-			const message = error instanceof Error ? error.message : String(error)
+			const message = fileProblem(error, options.env) ?? (error instanceof Error ? error.message : String(error))
 			process.stderr.write(`ken could not answer ${request.method} ${request.url}: ${message}\n`)
 			if (!response.headersSent) return sendJson(response, 500, { message })
 			writeLine(response, { kind: 'error', message })

@@ -21,6 +21,7 @@ import {
 	startChat,
 } from '../agent/index.ts'
 import { drawn } from '../diagram/index.ts'
+import { fileProblem } from '../history/index.ts'
 import { forReader } from '../map/index.ts'
 import type { RecordEntry } from '../record/index.ts'
 import { decide, optionProblem } from './decide.ts'
@@ -278,4 +279,10 @@ function drawnItem(item: Item): Item {
 	return { kind: 'card', card: { kind: 'diagram', diagram: drawn(item.card.diagram) } }
 }
 
-process.exitCode = await main(process.argv.slice(2))
+// A file ken could not read or write gets one line. Any other error is a bug in ken and keeps its stack trace.
+process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
+	const problem = fileProblem(error, process.env)
+	if (problem === null) throw error
+	process.stderr.write(`${problem}\n`)
+	return 2
+})

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { type Chat, type ModelFlags, type ModelUnset, readModelConfig, startChat } from '../agent/index.ts'
@@ -78,6 +78,8 @@ export async function openProject(options: {
 	if (chosen.kind !== 'ok') throw new Error(`${root} has a history but no first commit`)
 	const { prefs } = chosen
 	const store = await openSnapshots(home, repo, root)
+	// The page writes to ken's folder for this project as soon as it loads, so ken finds out here whether it can.
+	await mkdir(path.dirname(store.objects), { recursive: true })
 	const config = readModelConfig(options.flags, options.env)
 	let model: KenProject['model']
 	let notes: Chat | null = null

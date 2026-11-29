@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -341,6 +341,22 @@ test('a model error goes to stderr, and ken chat exits with 1 when a question it
 	assert.match(chat.stderr, /^Error: .*401/m)
 	assert.match(chat.stdout, /total adds the items\./, 'the second question got its reply')
 	assert.equal(chat.code, 1, 'one of the two questions got no reply')
+})
+
+test('a file where ken needs a folder gets one line that names the path, and ken layout makes no folder of its own', async () => {
+	const project = buildRepository(COMMITS).root
+	const home = path.join(mkdtempSync(path.join(tmpdir(), 'ken-home-')), 'not-made-yet')
+	after(() => rmSync(path.dirname(home), { recursive: true, force: true }))
+
+	const layout = await ken(['layout', '--repo', project], { ...NO_KEN_VARIABLES, KEN_HOME: home })
+	assert.equal(layout.code, 0, layout.stderr)
+	assert.ok(!existsSync(home), 'a command that only reads works on a home ken cannot write')
+
+	writeFileSync(path.join(project, '.ken'), 'not a folder\n')
+	const { code, stdout, stderr } = await ken(['record', '--repo', project], NO_KEN_VARIABLES)
+	assert.deepEqual([code, stdout], [2, ''])
+	assert.equal(stderr.trim().split('\n').length, 1, `one line, not a stack trace: ${stderr}`)
+	assert.ok(stderr.includes(path.join(project, '.ken')), `the line names the path: ${stderr}`)
 })
 
 test('ken refuses to start without a model, and says what to set', async () => {
