@@ -6,9 +6,9 @@ import { partId } from '../brief/concept-id.js'
 import { jobLineHtml, live, madeNothing } from '../jobs/jobs.js'
 import { partClass } from '../project/part-colours.js'
 import { icon } from '../shell/icons.js'
-import { count, esc, prose } from '../views/format.js'
+import { count, esc, prose, RUN_COST } from '../views/format.js'
 
-// What the run that names the parts costs the reader, said before it starts and while it runs.
+// How long the run that names the parts takes, said while it runs.
 const NAMING_TAKES = 'a few minutes'
 // The job of the server's queue that names the parts of the top level.
 const NAMING_JOB = 'parts:'
@@ -120,7 +120,7 @@ function nextHtml({ look, env, home }) {
 			: ''
 		return `<div class="k-first-next"><p><b>This is what plain code found in git.</b> To have ken's model name the main parts and draw how they work, give ken a model.${example}</p></div>`
 	}
-	const why = env.off ? esc(env.off) : `One run of ken's model, ${NAMING_TAKES}.`
+	const why = env.off ? esc(env.off) : RUN_COST
 	const where = look.boxes.length > 0 ? ' Until then the Architecture page shows the folders.' : ''
 	// The run ken started by itself on the first open ends as a job, which failed or was stopped.
 	const tried = env.jobs?.findLast((each) => each.key === NAMING_JOB && each.state.kind === 'failed')

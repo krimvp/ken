@@ -33,7 +33,7 @@ import { freshShell, shellActions } from './shell/shell-actions.js'
 import { checksHtml, quoteCardHtml } from './views/checks.js'
 import { decisionsViewHtml } from './views/decisions.js'
 import { elementKey } from './views/diagram.js'
-import { count, duration, esc, focusLabel, prose, short, when } from './views/format.js'
+import { count, duration, esc, focusLabel, prose, RUN_COST, short, when } from './views/format.js'
 import { changedLine, changedTopics, lensHtml } from './views/map.js'
 import { changedParts, openCount, openViewHtml } from './views/open.js'
 import { cardsOf, isMoved, itemsOf, knowPartHtml, LEGEND, replyHtml, stepCardsHtml } from './views/reply.js'
@@ -1466,6 +1466,7 @@ function resizeBox() {
 	if (box.value !== '') box.style.height = `${box.scrollHeight + 2}px`
 }
 
+$('#composer-cost').textContent = RUN_COST
 $('#ask').addEventListener('submit', (event) => {
 	event.preventDefault()
 	void send({ question: $('#question').value, after: state.replyTo?.id ?? state.replyTo })

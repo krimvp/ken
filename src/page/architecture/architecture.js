@@ -12,7 +12,7 @@ import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
 import { DOING, endedWords } from '../level/runs.js'
 import { icon, partIcon } from '../shell/icons.js'
-import { count, esc, NAMING_COST, pathList, prose, RUN_COST } from '../views/format.js'
+import { count, esc, pathList, prose, RUN_COST } from '../views/format.js'
 import { blockHtml } from './blocks.js'
 import { drawToolHtml } from './draw-tool.js'
 import { changeChoices, LAYER_NAMES, processStops } from './layers.js'
@@ -106,10 +106,10 @@ function layerPickHtml(home, arch, processes) {
 
 // A link in a sentence that starts a run of ken's model, with what it costs. With no run to start, the reason stands
 // alone: after a dead link the two read as one sentence.
-const runLink = (env, act, text, cost) =>
+const runLink = (env, act, text) =>
 	env.off
 		? `<span class="k-muted">${esc(env.off)}</span>`
-		: `<button class="k-link" data-act="${act}" data-key="${act}">${text}</button> <span class="k-muted">${cost}</span>`
+		: `<button class="k-link" data-act="${act}" data-key="${act}">${text}</button> <span class="k-muted">${RUN_COST}</span>`
 
 // One line under the canvas's top row for what the level is, when it is not the named parts of the commit checked out.
 function notesHtml(home, env, arch, stops) {
@@ -120,8 +120,7 @@ function notesHtml(home, env, arch, stops) {
 	}
 	if (!look.named && look.boxes.length > 0 && !look.boxes.every((box) => box.files === 1)) {
 		const where = home.trail.length === 1 ? 'of this project' : 'in here'
-		const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
-		const name = runLink(env, 'run-name', 'Ask ken to name them', cost)
+		const name = runLink(env, 'run-name', 'Ask ken to name them')
 		said.push(`These blocks are folders. ken's model has not named the parts ${where} yet. ${name}`)
 	}
 	const unexplained = (look.explained ?? 0) < look.boxes.length
@@ -156,7 +155,7 @@ function notesHtml(home, env, arch, stops) {
 		const asks = done === 0 ? 'Ask ken to explain these parts' : 'Ask ken to explain the rest'
 		const where =
 			done === 0 ? "ken's model has not explained these parts yet." : `${done} of ${look.boxes.length} parts explained.`
-		said.push(`${where} ${runLink(env, 'run-explain', asks, RUN_COST)}`)
+		said.push(`${where} ${runLink(env, 'run-explain', asks)}`)
 	}
 	if (arch.layer === 'changes' && look.change) {
 		const outside = look.change.outside ?? []
@@ -253,10 +252,9 @@ function treeSaidHtml(home, env) {
 	}
 	const key = `parts:${home.look.within.join(',')}`
 	const tried = (env.jobs ?? []).findLast((job) => job.key === key && madeNothing(job))
-	const cost = home.trail.length === 1 ? NAMING_COST : RUN_COST
 	const button = `<button class="k-btn" data-act="run-name" data-key="run-name"${env.off ? ' disabled' : ''}>${tried ? 'Try again' : 'Ask ken to name the main parts'}</button>`
 	const failed = tried && !nothing ? `<span>The last run named nothing: ${esc(tried.reason)}</span>` : ''
-	return `${nothing ? run : ''}<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : cost}</span></p>`
+	return `${nothing ? run : ''}<p class="k-tree-ask">${failed}${button}<span class="k-muted">${env.off ? esc(env.off) : RUN_COST}</span></p>`
 }
 
 // view is { home, arch, env, brief, column, topViews }: the level and what is laid over it, the canvas's own state,
