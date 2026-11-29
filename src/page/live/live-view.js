@@ -47,8 +47,8 @@ function controlsHtml(live) {
 // While paused ken writes no note, so the line leaves out how it paces them.
 function paceHtml({ status, pace, spent, since }, open) {
 	const tokens = (spent.inputTokens + spent.outputTokens).toLocaleString('en-US')
-	// Each note is one model run, the unit the rest of the page counts in.
-	const notes = `${count(spent.notes, 'note', 'notes')}, ${count(spent.notes, 'model run', 'model runs')}`
+	// A model run is the unit the rest of the page counts in. A run that wrote no note still counts as a run.
+	const notes = `${count(spent.notes, 'note', 'notes')}, ${count(spent.runs, 'model run', 'model runs')}`
 	const spend = since ? `Since you turned Live on ${at(since)}: ${notes}, ${tokens} tokens. ` : ''
 	if (status === 'paused') return spend ? `<p class="live-pace">${spend}</p>` : ''
 	const toggle = `<button class="link small" data-act="pace" data-key="pace" aria-expanded="${open}">${open ? 'Hide how ken paces notes' : 'How ken paces notes'}</button>`

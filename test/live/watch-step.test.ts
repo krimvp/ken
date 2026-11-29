@@ -179,3 +179,45 @@ test('"Write a note now" skips the wait for quiet and the gap, and says when not
 		],
 	)
 })
+
+test("a note ken's model did not write is asked for again only when the owner asks, and the next note starts where it did", () => {
+	const gap = PACE.gapMs / SECOND
+	const { actions } = drive([
+		[0, landed(H2)],
+		[1, { kind: 'not-noted' }],
+		[gap * 2, clean(H2, { base: H2, commits: 0 })],
+		[gap * 2 + 1, { kind: 'note-now' }],
+		[gap * 2 + 2, { kind: 'not-noted' }],
+		[gap * 4, clean(H3, { base: H2, commits: 1 })],
+		[gap * 4 + 1, { kind: 'noted' }],
+		[gap * 4 + 2, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind === 'note' ? action.about : action.kind]),
+		[
+			[0, { kind: 'commits', base: H1, head: H2 }],
+			[gap * 2 + 1, { kind: 'commits', base: H1, head: H2 }],
+			[gap * 4, { kind: 'commits', base: H1, head: H3 }],
+			[gap * 4 + 2, 'nothing-new'],
+		],
+	)
+})
+
+test('uncommitted work whose note was not written gets no second note once the work is gone', () => {
+	const { actions } = drive([
+		[0, edited('work')],
+		[1, { kind: 'note-now' }],
+		[2, { kind: 'snapshot', taken: { snapshot: S1, head: H1, changed: 4 } }],
+		[3, { kind: 'not-noted' }],
+		[4, clean(H1)],
+		[5, { kind: 'note-now' }],
+	])
+	assert.deepEqual(
+		actions.map(([at, action]) => [at, action.kind]),
+		[
+			[1, 'snapshot'],
+			[2, 'note'],
+			[5, 'nothing-new'],
+		],
+	)
+})

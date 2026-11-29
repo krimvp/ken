@@ -111,7 +111,7 @@ export function liveRunner(deps: {
 				if (view === null) return
 				if (view.noNote !== null) said = 'There is no note on the last change.'
 				for (const listener of listeners) listener({ kind: 'note', view })
-				return apply({ kind: 'noted' })
+				return apply({ kind: view.noNote === null ? 'noted' : 'not-noted' })
 			}
 			default:
 				return action satisfies never
@@ -122,7 +122,8 @@ export function liveRunner(deps: {
 		const seen = await observe(project, state?.noted.head ?? null, stop.signal)
 		if (state === null) {
 			const [newest] = await desk.notes(1)
-			state = startWatch(seen, Date.now(), newest?.entry.about ?? null)
+			const about = newest?.entry.about
+			state = startWatch(seen, Date.now(), about ? { about, written: newest.entry.outcome === 'answered' } : null)
 		}
 		apply({ kind: 'observed', ...seen })
 	}
