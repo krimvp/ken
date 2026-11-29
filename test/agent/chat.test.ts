@@ -85,12 +85,12 @@ test('a request the model endpoint refuses ends with what the endpoint said, on 
 	}
 })
 
-test('a model that cannot be reached is named by its address', async () => {
+test('a model that cannot be reached is named by its address, without the user name and password in it', async () => {
 	// Nothing listens on port 9, so the connection is refused at once.
 	const nowhere = 'http://127.0.0.1:9/v1'
 	const started = await startChat({
 		directory: root,
-		model: { model: 'scripted', baseUrl: nowhere, apiKeyEnv: KEY_ENV },
+		model: { model: 'scripted', baseUrl: nowhere.replace('//', '//bob:hunter2secretpw@'), apiKeyEnv: KEY_ENV },
 		env: {},
 	})
 	if (started.kind !== 'ok') throw new Error(started.message)
@@ -99,6 +99,7 @@ test('a model that cannot be reached is named by its address', async () => {
 	await started.chat.close()
 	const ending = events.at(-1)
 	assert.ok(ending?.kind === 'error' && ending.message.includes(nowhere), JSON.stringify(ending))
+	assert.doesNotMatch(ending.message, /bob|hunter2secretpw/, 'the sentence goes into the history and onto the page')
 })
 
 test('the line the reader sees for a lookup that failed does not read as one that worked', async () => {

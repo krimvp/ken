@@ -619,12 +619,16 @@ const REFUSALS: Record<number, string> = {
 }
 
 function modelError(message: string, baseUrl: string, hide: (text: string) => string): string {
+	// The sentence goes into the history and onto the page, so the address is shown without the login it may hold.
+	const address = new URL(baseUrl)
+	address.username = ''
+	address.password = ''
 	// The SDK's sentence for this case tells its reader to configure undici. ken sets no time limit of its own: this
 	// one is Node's fetch, which waits 5 minutes for the headers of an answer.
 	if (message.includes('timed out waiting for response headers'))
-		return `The model endpoint at ${baseUrl} took the request and sent no answer, so ken stopped waiting.`
+		return `The model endpoint at ${address.href} took the request and sent no answer, so ken stopped waiting.`
 	const refused = /^([45]\d\d)\b:?\s*(.*)$/s.exec(message)
-	if (!refused) return `ken could not reach the model at ${baseUrl}: ${message}`
+	if (!refused) return `ken could not reach the model at ${address.href}: ${message}`
 	const status = Number(refused[1])
 	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
 	const said = hide(wordsOf(refused[2] ?? ''))
