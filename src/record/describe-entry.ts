@@ -36,9 +36,16 @@ export async function describeEntry(
 	signal?: AbortSignal,
 ): Promise<string> {
 	const replacedBy = record.entries.find((other) => other.replaces === entry.id)
-	const lines = [entryLine(entry), `written ${entry.at}`]
+	// A replaced decision no longer waits on the owner: the entry that replaced it says where it stands.
+	const head = entry.kind === 'decision' && replacedBy ? { ...entry, needsOwner: false } : entry
+	const lines = [entryLine(head), `written ${entry.at}`]
 	if (entry.replaces) lines.push(`replaces ${entry.replaces}`)
-	if (replacedBy) lines.push(`replaced by ${replacedBy.id}, which reads return instead`)
+	if (replacedBy) {
+		const answered = replacedBy.kind === 'decision' && replacedBy.answer !== null
+		lines.push(
+			`replaced by ${replacedBy.id}, ${answered ? "which holds the owner's answer" : 'the newer version of this entry'}`,
+		)
+	}
 	switch (entry.kind) {
 		case 'work': {
 			lines.push(`range ${entry.range.base}..${entry.range.head}`, `dates ${entry.first} to ${entry.last}`)
@@ -88,7 +95,11 @@ export async function describeEntry(
 			for (const rejected of entry.rejected) lines.push(`rejected: ${rejected.option}, because ${rejected.reason}`)
 			lines.push(`undo: ${entry.undo}`)
 			if (entry.answer) lines.push(...answerLines(entry.answer))
-			else lines.push(`needs the owner: ${entry.needsOwner ? 'yes, and the owner has not answered' : 'no'}`)
+			else if (!entry.needsOwner) lines.push('needs the owner: no')
+			else
+				lines.push(
+					`needs the owner: ${replacedBy ? 'it did when this was written' : 'yes, and the owner has not answered'}`,
+				)
 			if (entry.topic) lines.push(`topic: ${entry.topic}`)
 			lines.push(...entry.quotes.flatMap(quoted))
 			break

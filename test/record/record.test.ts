@@ -313,7 +313,7 @@ test('an answer to a decision saved before ken asked whether the owner keeps the
 	})
 })
 
-test("ken record shows the owner's answer with their note, and its list tells an answered decision from one that still waits", async () => {
+test("ken record shows the owner's answer with their note, its list tells an answered decision from one that still waits, and the entry the answer replaced points to it", async () => {
 	const store = emptyRecord()
 	const ask = (question: string) => ({
 		kind: 'decision' as const,
@@ -335,9 +335,13 @@ test("ken record shows the owner's answer with their note, and its list tells an
 
 	assert.match(entryLine(answered), /the owner asked for a change$/)
 	assert.match(entryLine(waiting), /waits on the owner$/)
-	const full = await describeEntry(repo, await store.read(), answered)
+	const record = await store.read()
+	const full = await describeEntry(repo, record, answered)
 	assert.match(full, /^answer: the owner asked for a change, at 2026-11-16T12:00:00.000Z$/m)
 	assert.ok(full.includes(`the owner's note: ${note}`), full)
+	const old = await describeEntry(repo, record, open)
+	assert.ok(old.includes(`replaced by ${answered.id}, which holds the owner's answer`), old)
+	assert.doesNotMatch(old, /waits on the owner|has not answered/, 'the entry the answer replaced no longer waits')
 })
 
 test('a decision logged before its commits belongs to the piece of work whose range starts at or passes through the commit it was logged at, the smallest one first', async () => {
