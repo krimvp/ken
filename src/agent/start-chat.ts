@@ -631,8 +631,9 @@ function modelError(message: string, baseUrl: string, hide: (text: string) => st
 	if (!refused) return `ken could not reach the model at ${address.href}: ${message}`
 	const status = Number(refused[1])
 	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
+	// A terminal acts on a control character, such as the one that starts a colour or a new window title.
 	const said = hide(wordsOf(refused[2] ?? ''))
-		.replace(/\s+/g, ' ')
+		.replace(/[\s\p{Cc}]+/gu, ' ')
 		.trim()
 	const cut = said.length > MOST_SAID ? `${said.slice(0, MOST_SAID)}...` : said
 	return `The model endpoint ${what} (status ${status}).${cut === '' ? '' : SAID + cut}`

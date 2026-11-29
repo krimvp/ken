@@ -63,13 +63,14 @@ test("a plain question gets the model's own words as the reply, and what it wrot
 	assert.equal(usage?.kind === 'usage' && usage.inputTokens, 2 * USAGE_PER_REPLY.prompt_tokens)
 })
 
-test('a request the model endpoint refuses ends with what the endpoint said, on one line, cut short and with the key hidden', async () => {
+test('a request the model endpoint refuses ends with what the endpoint said, on one line a terminal prints as it is, cut short and with the key hidden', async () => {
 	const key = process.env[KEY_ENV] ?? ''
 	const limit = 'you have reached your session usage limit, upgrade for higher limits'
 	const refusals: [number, string, string][] = [
 		[429, JSON.stringify({ error: { message: `${limit.replace(', ', ',\n')} (key ${key})` } }), limit],
 		[404, 'model "scripted" not found', 'model "scripted" not found'],
 		[502, `<html>${'gateway '.repeat(1000)}</html>`, '<html>gateway gateway'],
+		[429, '\u001b]0;a new window title\u0007slow down\u001b[2J', 'slow down'],
 	]
 	for (const [status, body, said] of refusals) {
 		const { events } = await ask([{ status, body }], root, { [KEY_ENV]: key })
@@ -78,7 +79,7 @@ test('a request the model endpoint refuses ends with what the endpoint said, on 
 		assert.equal(ending.model, true, 'a refusal is a model error, so ken may try its own run again')
 		assert.ok(ending.message.includes(said), `${status}: ${ending.message}`)
 		assert.ok(ending.message.includes(String(status)), `${status}: ${ending.message}`)
-		assert.doesNotMatch(ending.message, /\n/, 'one line')
+		assert.doesNotMatch(ending.message, /\p{Cc}/u, 'one line, with no character a terminal acts on')
 		assert.ok(!ending.message.includes(key), 'the key the endpoint echoed is hidden')
 		assert.ok(ending.message.length < 500, `${ending.message.length} characters`)
 		assert.doesNotMatch(ending.message, /busy/, 'ken does not call a refusal busy when the endpoint did not')
