@@ -180,11 +180,11 @@ test('a drawn process numbers the parts it passes through in the order of its st
 		{ name: 'Engine', paths: ['src/engine'] },
 		{ name: 'Sandbox', paths: ['src/sandbox.ts'] },
 	]
-	const step = (number: number, file: string | null) => ({
+	const step = (number: number, ...files: string[]) => ({
 		number,
 		numbered: true,
 		text: `step ${number}`,
-		quotes: file ? [{ path: file, startLine: 1, endLine: 1, text: 'x' }] : [],
+		quotes: files.map((path) => ({ path, startLine: 1, endLine: 1, text: 'x' })),
 	})
 	const diagram = {
 		elements: [
@@ -192,14 +192,18 @@ test('a drawn process numbers the parts it passes through in the order of its st
 			step(2, 'src/engine/call.ts'),
 			step(3, 'src/engine/gate.ts'),
 			step(4, 'README.md'),
-			step(5, null),
-			step(6, 'src/pi.ts'),
+			step(5),
+			step(6, 'src/pi.ts', 'src/sandbox.ts'),
 			{ number: 7, numbered: false, text: 'Host', quotes: [] },
 		],
 	}
 	const stops = processStops(diagram, boxes)
-	assert.deepEqual(stops.byBlock, [[1, 3], [2], []], 'a part the process comes back to has both its numbers')
-	assert.equal(stops.count, 3, 'two steps in a row in one part are one stop, and a step in no part is none')
+	assert.deepEqual(
+		stops.byBlock,
+		[[1, 3], [2], [4]],
+		'a part the process comes back to has both its numbers, and a step that quotes a call and the code it reaches stops in both parts',
+	)
+	assert.equal(stops.count, 4, 'two steps in a row in one part are one stop, and a step in no part is none')
 })
 
 // A project with two parts ken's model named, and a later commit that touches one of them.

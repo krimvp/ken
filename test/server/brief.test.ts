@@ -112,6 +112,12 @@ const model = await scriptedModel([
 					messages: [
 						{ from: 'Command', to: 'Core', text: 'starts a run', quotes: [quote('src/cli/main.ts', 'run()')] },
 						{ from: 'Core', to: 'db', text: 'saves the plan', quotes: [quote('src/core/run.ts', '\tsave(plan())')] },
+						{
+							from: 'Core',
+							to: 'Command',
+							text: 'returns to the command',
+							quotes: [quote('src/core/run.ts', 'export function run() {'), quote('src/cli/main.ts', 'run()')],
+						},
 					],
 				},
 			],
@@ -216,7 +222,7 @@ test('Sideways lists the parts a part uses and the parts that use it, each with 
 	assert.deepEqual(sideways.usedBy, [{ id: 'part::Command', name: 'Command', verb: 'runs' }])
 	assert.deepEqual(
 		sideways.processes.map((each: { name: string; steps: number }) => [each.name, each.steps]),
-		[['One run, from the command to the store', 2]],
+		[['One run, from the command to the store', 3]],
 	)
 	const [through] = sideways.processes
 	const process = await briefOf(through.id)
@@ -225,8 +231,9 @@ test('Sideways lists the parts a part uses and the parts that use it, each with 
 		[
 			[1, 'part::Command', 'starts a run'],
 			[2, 'part::Core', 'saves the plan'],
+			[3, 'part::Command', 'returns to the command'],
 		],
-		'each step is in the part its quoted line is in',
+		'each step is in the part its quoted line is in, and one that quotes lines in two parts is in the part it goes to',
 	)
 	assert.deepEqual((await briefOf('part::Tests')).sideways.processes, [], 'the process does not pass through the tests')
 })
@@ -317,7 +324,7 @@ test('search finds each part of the level, the term and the drawn process, and f
 	assert.equal(core?.minutes, (await briefOf('part::Core')).minutes, 'a part takes as long as its brief says')
 	assert.deepEqual(
 		found.filter((each) => each.kind === 'process').map((each) => [each.name, each.line, each.level]),
-		[['One run, from the command to the store', '2 steps across 3 lanes.', null]],
+		[['One run, from the command to the store', '3 steps across 3 lanes.', null]],
 	)
 })
 
@@ -328,7 +335,7 @@ test('the processes of a level come as lanes matched to its parts and the messag
 	const asked: { askedAt: string }[] = (await json(server, '/api/questions')).questions
 	assert.deepEqual(
 		[processes.length, process.name, process.steps, process.drawn],
-		[1, 'One run, from the command to the store', 2, asked.at(-1)?.askedAt.slice(0, 10)],
+		[1, 'One run, from the command to the store', 3, asked.at(-1)?.askedAt.slice(0, 10)],
 		'drawn on the day the reader asked for it',
 	)
 	assert.deepEqual(
@@ -353,6 +360,7 @@ test('the processes of a level come as lanes matched to its parts and the messag
 		[
 			[1, 0, 1, 'starts a run', ['src/cli/main.ts']],
 			[2, 1, 2, 'saves the plan', ['src/core/run.ts']],
+			[3, 1, 0, 'returns to the command', ['src/core/run.ts', 'src/cli/main.ts']],
 		],
 	)
 	const inside = await json(server, '/api/processes?within=test')

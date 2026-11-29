@@ -6,15 +6,17 @@ import { partOf } from '../project/walk.js'
 
 export const LAYER_NAMES = { processes: 'Processes', changes: 'Changes', know: 'What you know' }
 
-// The parts a drawn process passes through, in order: each numbered step of its diagram stands in the part that
-// holds the first file it quotes. Steps in a row in one part are one stop there. The answer has, for each block of
-// the level, the numbers of its stops, and how many stops there are.
+// The parts a drawn process passes through, in order: each numbered step of its diagram passes through every part
+// that holds a file it quotes, in the order it quotes them, so a step that quotes a call and the code it reaches
+// lights both parts. Steps in a row in one part are one stop there. The answer has, for each block of the level, the
+// numbers of its stops, and how many stops there are.
 export function processStops(diagram, boxes) {
 	const stops = []
 	for (const step of diagramPath(diagram)) {
-		const file = step.quotes.find((quote) => typeof quote.path === 'string')?.path
-		const part = file === undefined ? -1 : partOf(file, boxes)
-		if (part >= 0 && stops.at(-1) !== part) stops.push(part)
+		for (const quote of step.quotes) {
+			const part = typeof quote.path === 'string' ? partOf(quote.path, boxes) : -1
+			if (part >= 0 && stops.at(-1) !== part) stops.push(part)
+		}
 	}
 	return {
 		count: stops.length,
