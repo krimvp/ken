@@ -5,7 +5,7 @@ import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
 import { fileRecordStore } from '../record/index.ts'
 import { findRoot, gitRepository, parsePath, type Repository } from '../repo/index.ts'
-import { projectSessions } from '../transcripts/index.ts'
+import { projectSessions, secretHider } from '../transcripts/index.ts'
 import { SHORTEN_PROMPT, type Shorten, shortened, shortenQuestion } from './brief/shorten-lines.ts'
 import type { ChatEvent, Cost } from './chat-event.ts'
 import { briefParts, forRecord, lensOf, readLimit } from './lens/lens.ts'
@@ -126,6 +126,7 @@ export async function startChat(options: {
 	const { reader } = options
 	const gate = { sources: { repo, sessions }, store, project, map: reader?.map ?? null }
 	const { model, baseUrl, apiKeyEnv } = options.model
+	const hide = secretHider({ ...options.env, KEN_API_KEY_ENV: apiKeyEnv })
 	const chatId = randomUUID()
 	const thread = threadMemory(reader?.readSaved, reader?.memory !== undefined)
 	// A question's own session: a lens's tools and prompt, or every tool and the whole prompt.
@@ -447,7 +448,7 @@ export async function startChat(options: {
 			const unreviewed = current.held.splice(0).map((risk) => riskItem({ ...risk, unreviewed: true }))
 			file([...current.pending.splice(0), ...unreviewed])
 			const coverage = wantsBrief ? briefCoverage(current.items, wanted) : null
-			const ending = endOf(result, current, coverage?.outcome ?? null)
+			const ending = endOf(result, current, coverage?.outcome ?? null, hide)
 			if (ending.kind === 'done' && ending.outcome === 'no-answer' && proposedOnly) ending.outcome = 'tool-proposal'
 			if (
 				ending.kind === 'done' &&
@@ -594,21 +595,49 @@ function endOf(
 	result: RunResult,
 	round: Round,
 	coverage: ReturnType<typeof briefCoverage>['outcome'] | null,
+	hide: (text: string) => string,
 ): ChatEvent {
 	if (result.stop === 'aborted') return { kind: 'error', message: STOPPED }
 	if (coverage === 'partial' || (coverage === 'incomplete' && result.stop !== 'error'))
 		return { kind: 'done', outcome: coverage }
 	if (coverage !== 'incomplete' && round.items.length > 0) return { kind: 'done', outcome: 'answered' }
-	if (result.stop === 'error') return { kind: 'error', message: modelError(result.message), model: true }
+	if (result.stop === 'error') return { kind: 'error', message: modelError(result.message, hide), model: true }
 	return { kind: 'done', outcome: result.stop === 'max_turns' ? 'out-of-turns' : 'no-answer' }
 }
 
-// aigent says "429: {...}" for a request the endpoint refused, and the error itself for one that never reached it.
-function modelError(message: string): string {
-	const status = Number(/^(\d{3}):/.exec(message)?.[1])
-	if (status === 429 || status === 503) return `The model endpoint is busy: ${status}.`
-	if (status >= 400) return `The model endpoint failed the request: ${status}.`
-	return `ken could not reach the model: ${message}`
+// aigent says "429: {...}" or "429 words" for a request the endpoint refused, and the error itself for one that never
+// reached it. A refusal ends with the endpoint's own words, since they say what to fix: on one line, cut, and with
+// anything that looks like a key hidden. The page splits the sentence at SAID (src/page/views/states.js).
+const SAID = ' It said: '
+const MOST_SAID = 300
+const REFUSALS: Record<number, string> = {
+	401: 'refused the API key',
+	404: 'has no such model, or ken has the wrong address for it',
+	429: 'refused the request because a limit was reached',
+}
+
+function modelError(message: string, hide: (text: string) => string): string {
+	const refused = /^([45]\d\d)\b:?\s*(.*)$/s.exec(message)
+	if (!refused) return `ken could not reach the model: ${message}`
+	const status = Number(refused[1])
+	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
+	const said = hide(wordsOf(refused[2] ?? ''))
+		.replace(/\s+/g, ' ')
+		.trim()
+	const cut = said.length > MOST_SAID ? `${said.slice(0, MOST_SAID)}...` : said
+	return `The model endpoint ${what} (status ${status}).${cut === '' ? '' : SAID + cut}`
+}
+
+// The message of a JSON error body, or the body as it came. The SDK writes "status code (no body)" for an empty one.
+function wordsOf(body: string): string {
+	if (body === 'status code (no body)') return ''
+	try {
+		const parsed: unknown = JSON.parse(body)
+		const named = typeof parsed === 'object' && parsed !== null && 'message' in parsed ? parsed.message : null
+		return typeof named === 'string' ? named : body
+	} catch {
+		return body
+	}
 }
 
 // Turns aigent's listener calls into the stream ask returns.

@@ -31,12 +31,12 @@ const claim = (quote: typeof TRUE_QUOTE, label = 'inferred') => ({
 	quotes: [quote],
 })
 
-async function ask(script: Turn[], directory = path.join(root, 'src')) {
+async function ask(script: Turn[], directory = path.join(root, 'src'), env: Record<string, string | undefined> = {}) {
 	const model = await scriptedModel(script)
 	const started = await startChat({
 		directory,
 		model: { model: 'scripted', baseUrl: model.baseUrl, apiKeyEnv: KEY_ENV },
-		env: {},
+		env,
 	})
 	if (started.kind !== 'ok') throw new Error(started.message)
 	const events: ChatEvent[] = []
@@ -61,6 +61,28 @@ test("a plain question gets the model's own words as the reply, and what it wrot
 	assert.deepEqual(events.at(-1), { kind: 'done', outcome: 'answered' })
 	const usage = events.find((event) => event.kind === 'usage')
 	assert.equal(usage?.kind === 'usage' && usage.inputTokens, 2 * USAGE_PER_REPLY.prompt_tokens)
+})
+
+test('a request the model endpoint refuses ends with what the endpoint said, on one line, cut short and with the key hidden', async () => {
+	const key = process.env[KEY_ENV] ?? ''
+	const limit = 'you have reached your session usage limit, upgrade for higher limits'
+	const refusals: [number, string, string][] = [
+		[429, JSON.stringify({ error: { message: `${limit.replace(', ', ',\n')} (key ${key})` } }), limit],
+		[404, 'model "scripted" not found', 'model "scripted" not found'],
+		[502, `<html>${'gateway '.repeat(1000)}</html>`, '<html>gateway gateway'],
+	]
+	for (const [status, body, said] of refusals) {
+		const { events } = await ask([{ status, body }], root, { [KEY_ENV]: key })
+		const ending = events.at(-1)
+		if (ending?.kind !== 'error') assert.fail(`${status} ended as ${JSON.stringify(ending)}`)
+		assert.equal(ending.model, true, 'a refusal is a model error, so ken may try its own run again')
+		assert.ok(ending.message.includes(said), `${status}: ${ending.message}`)
+		assert.ok(ending.message.includes(String(status)), `${status}: ${ending.message}`)
+		assert.doesNotMatch(ending.message, /\n/, 'one line')
+		assert.ok(!ending.message.includes(key), 'the key the endpoint echoed is hidden')
+		assert.ok(ending.message.length < 500, `${ending.message.length} characters`)
+		assert.doesNotMatch(ending.message, /busy/, 'ken does not call a refusal busy when the endpoint did not')
+	}
 })
 
 test('a question in the terminal, which has no server memory, is told only of the memory tools it has', async () => {

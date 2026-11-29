@@ -282,7 +282,11 @@ test("a brief the model endpoint refused says the endpoint's reason, stays out o
 	]
 	const named = await record.append([{ kind: 'layout', within: [], at: 'HEAD', parts, arrows: [] }], 'project')
 	if (named.kind !== 'appended') assert.fail(named.problems.join(' '))
-	const model = await scriptedModel([{ status: 429 }, { hang: () => {} }])
+	const said = 'the usage limit of this session is reached'
+	const model = await scriptedModel([
+		{ status: 429, body: JSON.stringify({ error: { message: said } }) },
+		{ hang: () => {} },
+	])
 	const server = await openKen(root, homes[3] ?? '', model.baseUrl, BACKGROUND)
 	const { jobs, left } = await until(
 		async () =>
@@ -294,7 +298,8 @@ test("a brief the model endpoint refused says the endpoint's reason, stays out o
 	)
 	assert.equal(left.jobs, 1, 'what is left is the run going on, not the job that waits to be tried again')
 	const core = jobs.find((job) => job.key === 'explain:part::Core')
-	assert.deepEqual([core?.state.kind, core?.reason], ['failed', 'The model endpoint is busy: 429.'])
+	assert.equal(core?.state.kind, 'failed')
+	assert.ok(core?.reason?.includes(said), `the reason is ${core?.reason}`)
 	assert.ok((core?.retryIn ?? 0) > 25, `tried again in ${core?.retryIn} s`)
 	assert.deepEqual((await json(server, '/api/questions')).questions, [], "ken's failed run is not in the reader's list")
 })

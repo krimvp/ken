@@ -48,37 +48,27 @@ export function noChecksPanelHtml(working) {
 	return `<div class="panel-empty"><h2>${working ? 'Nothing to check yet' : 'Nothing to check'}</h2><p>${said}</p></div>`
 }
 
-const STATUS = [
-	[/^40[13]$/, 'The model service refused the API key'],
-	[/^404$/, 'The model service has no such model, or ken has the wrong address for it'],
-	[/^(408|429|5\d\d)$/, 'The model service was busy or failed. Asking again often works'],
-]
+// ken's sentence for a request the model endpoint refused names the status, and what the endpoint said follows this
+// marker (modelError in src/agent/start-chat.ts).
+const SAID = ' It said: '
 
 // Asking again after a refused key or a wrong address fails the same way until the setting is fixed and ken open restarts.
-function failsAgain(error) {
-	const status = error.match(/^(\d{3})\b/)?.[1]
-	return status !== undefined && /^(40[134])$/.test(status)
-}
-
-// A model error in words first. The service's own message follows it as it came.
-function modelProblem(error) {
-	const status = error.match(/^(\d{3})\b/)?.[1]
-	const words = status && STATUS.find(([pattern]) => pattern.test(status))?.[1]
-	return words ? `${words} (status ${status}).` : 'The request to the model failed.'
-}
+const failsAgain = (error) => /\(status 40[134]\)/.test(error)
 
 // Each way a question ends with no reply to show, with what it means and what the reader can do next.
 export function endedHtml(q, t) {
 	const again = `<button class="primary" data-act="again" data-turn="${t}" data-key="again-${t}">Ask again</button>`
 	if (q.outcome === 'error') {
+		const at = q.error.indexOf(SAID)
+		const problem = at === -1 ? q.error : q.error.slice(0, at)
+		const said = at === -1 ? '' : q.error.slice(at + SAID.length)
 		return `<div class="notice" role="alert">
 			<h3>ken's model did not reply</h3>
-			<p>${modelProblem(q.error)}</p>
-			<p class="muted">What came back:</p>
-			<pre>${esc(q.error)}</pre>
+			<p>${esc(problem)}</p>
+			${said && `<p class="muted">What came back:</p><pre>${esc(said)}</pre>`}
 			<p class="muted">If it names the key, the address or the model, fix that setting and restart <code>ken open</code>.</p>
 			<p class="actions">${
-				failsAgain(q.error)
+				failsAgain(problem)
 					? withCost(
 							`<button class="quiet-button" data-act="again" data-turn="${t}" data-key="again-${t}">Ask again</button>`,
 							'It fails the same way until you fix the setting and restart <code>ken open</code>.',
