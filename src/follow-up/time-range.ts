@@ -108,9 +108,10 @@ export type Anchor = 'visit' | 'question' | 'commit' | 'days'
 const SPANS_DAYS = [7, 30, 90]
 
 // The spans that hold at least one commit, in this order: since the reader last looked, since their own last commit,
-// then the last 7, 30 and 90 days, without a span that starts at the same commit as one before it. visit is when ken last
-// recorded that the reader looked at the project and the commit it was at then. Without one, their last question
-// stands for it: asked is the reader's questions, oldest first.
+// then the last 7, 30 and 90 days, without a span that starts at the same commit as one before it. A span whose only
+// commit is the project's first is left out: nothing is before that commit, so its change would be empty. visit is when
+// ken last recorded that the reader looked at the project and the commit it was at then. Without one, their last
+// question stands for it: asked is the reader's questions, oldest first.
 export async function sinceChoices(
 	repo: Repository,
 	asked: { askedAt: string; head: string | null }[],
@@ -145,7 +146,7 @@ export async function sinceChoices(
 	const bases = new Set(spans.map((span) => span.base))
 	for (const days of SPANS_DAYS) {
 		const range = await timeRange(repo, { kind: 'days', days }, now, signal)
-		if (range.kind !== 'ok' || bases.has(range.range.base)) continue
+		if (range.kind !== 'ok' || range.range.base === head || bases.has(range.range.base)) continue
 		bases.add(range.range.base)
 		spans.push({
 			anchor: 'days',

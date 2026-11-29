@@ -192,18 +192,25 @@ function changesHtml(look, changes, timeline) {
 	const changed = changedParts(look)
 	const span = changes.find((choice) => choice.kind === 'since')
 	const tile = (body) => `<section class="k-tile">${head('Changes', 'changes', 'Open Changes')}${body}</section>`
-	if (changed.length === 0 && !span) return tile('<p class="k-tile-note">Nothing landed in the last 90 days.</p>')
+	// A commit no span holds still landed, such as the project's first, which has no change to show.
+	const landed = timeline?.days.reduce((sum, each) => sum + each.commits, 0) ?? 0
+	if (changed.length === 0 && !span && landed === 0) {
+		return tile('<p class="k-tile-note">Nothing landed in the last 90 days.</p>')
+	}
 	let title
 	let from
 	if (changed.length > 0) {
 		title = big(changed.length, `${changed.length === 1 ? 'part' : 'parts'} changed since you looked`)
 		const looked = changed.map((box) => Date.parse(box.knows.last ?? '') + DAY).filter(Number.isFinite)
 		from = looked.length > 0 ? Math.min(...looked) : null
-	} else {
+	} else if (span) {
 		const named = span.name.slice(0, span.name.lastIndexOf(': '))
 		const words = span.days ? `in the last ${span.days} days` : `${named[0].toLowerCase()}${named.slice(1)}`
 		title = big(span.commits, `${span.commits === 1 ? 'commit' : 'commits'} ${words}`)
 		from = Date.parse(span.start)
+	} else {
+		title = big(landed, `${landed === 1 ? 'commit' : 'commits'} in the last 90 days`)
+		from = null
 	}
 	const first = dayText(new Date(Date.now() - (BAR_DAYS - 1) * DAY).toISOString().slice(0, 10))
 	const key = `<p class="k-bars-key"><span>${esc(first)}</span><span>commits a day</span><span>today</span></p>`

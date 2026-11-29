@@ -117,7 +117,8 @@ async function changeOf(
 	}
 }
 
-// A span of time is the commits that landed on the main line since it began. With none there is no change to show.
+// A span of time is the commits that landed on the main line since it began. With none there is no change to show, nor
+// when the only one is the project's first, which has no commit before it to compare with.
 async function spanOf(
 	repo: Repository,
 	text: string,
@@ -140,6 +141,10 @@ async function spanOf(
 	const words = sinceWords(since.since)
 	if (span.range.commits.length === 0) return { kind: 'refused', message: `No commit landed ${words}.` }
 	const { base, head } = span.range
+	if (base === head) {
+		const message = `The only commit ${words} is the first commit of this project, so it has no change to show.`
+		return { kind: 'refused', message }
+	}
 	const name = `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 	return { kind: 'ok', change: { kind: 'range', name, asked: text, range: { base, head } } }
 }

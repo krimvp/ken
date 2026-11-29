@@ -516,6 +516,28 @@ test('Changes offers what landed since the reader last looked once, as the serve
 	assert.equal(changes.match(/Since you( last)? looked/g)?.length, 1)
 })
 
+test('a project whose one commit landed today is offered no span as a change: Home still counts the commit, and Changes says why it shows none', async () => {
+	const { root } = buildRepository([{ message: 'feat: start', files: { 'src/core/run.ts': 'run()\n' } }])
+	// The fixture dates its commits in January, so the one commit is made again, now.
+	execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--amend', '--no-edit', '--date=now'], {
+		cwd: root,
+		env: { ...process.env, GIT_COMMITTER_EMAIL: OWNER.email },
+	})
+	let offered: { kind: string }[] = []
+	// With no span offered, the Changes page opens on the last 7 days.
+	const { home, changes } = await pagesOf(root, readerHome(), (choices) => {
+		offered = choices
+		return 'since:7d'
+	})
+	assert.deepEqual(
+		offered.filter((choice) => choice.kind === 'since'),
+		[],
+		'no commit is before the first one, so a span that holds only it has no change to lay over the picture',
+	)
+	assert.match(home, /\b1 commit in the last 90 days/)
+	assert.match(changes, /The only commit in the last 7 days is the first commit of this project/)
+})
+
 test('a part that changed since the reader looked at it is counted the same on Home, in what waits on them, and by the server', async () => {
 	const { root, hashes } = buildRepository([
 		{ message: 'feat: start', files: { 'src/core/run.ts': 'run()\n', 'src/store/db.ts': 'save()\n' } },
