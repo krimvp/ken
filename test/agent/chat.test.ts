@@ -85,6 +85,22 @@ test('a request the model endpoint refuses ends with what the endpoint said, on 
 	}
 })
 
+test('a model that cannot be reached is named by its address', async () => {
+	// Nothing listens on port 9, so the connection is refused at once.
+	const nowhere = 'http://127.0.0.1:9/v1'
+	const started = await startChat({
+		directory: root,
+		model: { model: 'scripted', baseUrl: nowhere, apiKeyEnv: KEY_ENV },
+		env: {},
+	})
+	if (started.kind !== 'ok') throw new Error(started.message)
+	const events: ChatEvent[] = []
+	for await (const event of started.chat.ask('What did the last commit do?')) events.push(event)
+	await started.chat.close()
+	const ending = events.at(-1)
+	assert.ok(ending?.kind === 'error' && ending.message.includes(nowhere), JSON.stringify(ending))
+})
+
 test('a question in the terminal, which has no server memory, is told only of the memory tools it has', async () => {
 	const { requests } = await ask([{ text: 'Done.' }])
 	const sent = requests[0]?.tools.map((tool) => tool.function.name) ?? []

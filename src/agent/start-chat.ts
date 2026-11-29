@@ -127,6 +127,7 @@ export async function startChat(options: {
 	const gate = { sources: { repo, sessions }, store, project, map: reader?.map ?? null }
 	const { model, baseUrl, apiKeyEnv } = options.model
 	const hide = secretHider({ ...options.env, KEN_API_KEY_ENV: apiKeyEnv })
+	const failed = (message: string) => modelError(message, baseUrl, hide)
 	const chatId = randomUUID()
 	const thread = threadMemory(reader?.readSaved, reader?.memory !== undefined)
 	// A question's own session: a lens's tools and prompt, or every tool and the whole prompt.
@@ -448,7 +449,7 @@ export async function startChat(options: {
 			const unreviewed = current.held.splice(0).map((risk) => riskItem({ ...risk, unreviewed: true }))
 			file([...current.pending.splice(0), ...unreviewed])
 			const coverage = wantsBrief ? briefCoverage(current.items, wanted) : null
-			const ending = endOf(result, current, coverage?.outcome ?? null, hide)
+			const ending = endOf(result, current, coverage?.outcome ?? null, failed)
 			if (ending.kind === 'done' && ending.outcome === 'no-answer' && proposedOnly) ending.outcome = 'tool-proposal'
 			if (
 				ending.kind === 'done' &&
@@ -595,13 +596,13 @@ function endOf(
 	result: RunResult,
 	round: Round,
 	coverage: ReturnType<typeof briefCoverage>['outcome'] | null,
-	hide: (text: string) => string,
+	failed: (message: string) => string,
 ): ChatEvent {
 	if (result.stop === 'aborted') return { kind: 'error', message: STOPPED }
 	if (coverage === 'partial' || (coverage === 'incomplete' && result.stop !== 'error'))
 		return { kind: 'done', outcome: coverage }
 	if (coverage !== 'incomplete' && round.items.length > 0) return { kind: 'done', outcome: 'answered' }
-	if (result.stop === 'error') return { kind: 'error', message: modelError(result.message, hide), model: true }
+	if (result.stop === 'error') return { kind: 'error', message: failed(result.message), model: true }
 	return { kind: 'done', outcome: result.stop === 'max_turns' ? 'out-of-turns' : 'no-answer' }
 }
 
@@ -616,9 +617,13 @@ const REFUSALS: Record<number, string> = {
 	429: 'refused the request because a limit was reached',
 }
 
-function modelError(message: string, hide: (text: string) => string): string {
+function modelError(message: string, baseUrl: string, hide: (text: string) => string): string {
+	// The SDK's sentence for this case tells its reader to configure undici. ken sets no time limit of its own: this
+	// one is Node's fetch, which waits 5 minutes for the headers of an answer.
+	if (message.includes('timed out waiting for response headers'))
+		return `The model endpoint at ${baseUrl} took the request and sent no answer, so ken stopped waiting.`
 	const refused = /^([45]\d\d)\b:?\s*(.*)$/s.exec(message)
-	if (!refused) return `ken could not reach the model: ${message}`
+	if (!refused) return `ken could not reach the model at ${baseUrl}: ${message}`
 	const status = Number(refused[1])
 	const what = REFUSALS[status] ?? (status >= 500 ? 'failed the request' : 'refused the request')
 	const said = hide(wordsOf(refused[2] ?? ''))
