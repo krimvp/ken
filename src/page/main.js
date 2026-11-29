@@ -428,7 +428,9 @@ async function runEnded(q, saved, onHome) {
 	if (onHome?.kind === 'explain' || onHome?.kind === 'answer') await brief.ended(onHome, made)
 	else if (onHome?.kind === 'draw') await procs.ended(made)
 	else if (onHome?.kind === 'views') await arch.viewsEnded(made)
-	else if (onHome !== null) await level.ended(onHome, made)
+	// A level drawn another way may be a process, which the Processes layer of the canvas lists.
+	else if (onHome !== null)
+		await Promise.all([level.ended(onHome, made), onHome.kind === 'redraw' ? procs.reread() : null])
 }
 
 async function loadRows() {

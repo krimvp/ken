@@ -7,7 +7,8 @@ import { fileRecordStore } from '../../src/record/index.ts'
 import { gitRepository } from '../../src/repo/index.ts'
 import { buildRepository, OWNER } from '../fixtures/build-repository.ts'
 import { SHOP } from '../fixtures/drawings.ts'
-import { call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
+import { ask, call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
+import { reply, scriptedModel } from '../fixtures/scripted-model.ts'
 
 // The page is plain JavaScript in the browser, so the test loads it by path and says what it expects to find.
 const PAGE = path.join(import.meta.dirname, '../../src/page')
@@ -33,7 +34,7 @@ type Answer = { ok: boolean; status: number; body: object }
 const { briefStore }: { briefStore: (app: object) => { get: (id: string, then: () => void) => Found } } = await import(
 	path.join(PAGE, 'brief/briefs.js')
 )
-const { processStops }: { processStops: (diagram: object, boxes: object[]) => { count: number; byBlock: number[][] } } =
+const { processStops }: { processStops: (steps: object[], boxes: object[]) => { count: number; byBlock: number[][] } } =
 	await import(path.join(PAGE, 'architecture/layers.js'))
 type Home = { trail: Step[]; change: string; look: object | null; changes: object[] }
 const { freshHome }: { freshHome: (stored: () => null, ui: object) => Home } = await import(
@@ -180,24 +181,20 @@ test('a drawn process numbers the parts it passes through in the order of its st
 		{ name: 'Engine', paths: ['src/engine'] },
 		{ name: 'Sandbox', paths: ['src/sandbox.ts'] },
 	]
-	const step = (number: number, ...files: string[]) => ({
-		number,
-		numbered: true,
-		text: `step ${number}`,
+	const step = (n: number, ...files: string[]) => ({
+		n,
+		line: `step ${n}`,
 		quotes: files.map((path) => ({ path, startLine: 1, endLine: 1, text: 'x' })),
 	})
-	const diagram = {
-		elements: [
-			step(1, 'src/pi.ts'),
-			step(2, 'src/engine/call.ts'),
-			step(3, 'src/engine/gate.ts'),
-			step(4, 'README.md'),
-			step(5),
-			step(6, 'src/pi.ts', 'src/sandbox.ts'),
-			{ number: 7, numbered: false, text: 'Host', quotes: [] },
-		],
-	}
-	const stops = processStops(diagram, boxes)
+	const steps = [
+		step(1, 'src/pi.ts'),
+		step(2, 'src/engine/call.ts'),
+		step(3, 'src/engine/gate.ts'),
+		step(4, 'README.md'),
+		step(5),
+		step(6, 'src/pi.ts', 'src/sandbox.ts'),
+	]
+	const stops = processStops(steps, boxes)
 	assert.deepEqual(
 		stops.byBlock,
 		[[1, 3], [2], [4]],
@@ -206,8 +203,9 @@ test('a drawn process numbers the parts it passes through in the order of its st
 	assert.equal(stops.count, 4, 'two steps in a row in one part are one stop, and a step in no part is none')
 })
 
-// A project with two parts ken's model named, and a later commit that touches one of them.
-async function namedProject() {
+// A project with two parts ken's model named, and a later commit that touches one of them. baseUrl is a scripted
+// model's, for a test that asks a question.
+async function namedProject(baseUrl: string | null = null) {
 	const startStore = "import { start } from '../store/db.ts'\nstart()"
 	const waitForStore = "import { ready } from '../store/db.ts'\nawait ready()"
 	const { root } = buildRepository([
@@ -253,7 +251,7 @@ async function namedProject() {
 		'project',
 	)
 	if (drawn.kind !== 'appended') assert.fail(drawn.problems.join(' '))
-	const server = await openKen(root, readerHome())
+	const server = await openKen(root, readerHome(), baseUrl)
 	const read = async (url: string): Promise<Answer> => {
 		const { status, text } = await call(server, url)
 		return { ok: status === 200, status, body: JSON.parse(text) }
@@ -323,8 +321,25 @@ test('a reader can follow the same parts, runtime and system connections in word
 	assert.match(page('parts', 'words', 'drawing'), /Read as text/)
 })
 
-test('the canvas draws a level it read from a real server, and the changes layer says what each part changed', async () => {
-	const { server, read } = await namedProject()
+test('the canvas draws a level it read from a real server, the changes layer says what each part changed, and the processes layer numbers the parts of a process ken drew in a reply', async () => {
+	const said = (from: string, to: string, text: string, file: string, quoted: string) => ({
+		from,
+		to,
+		text,
+		quotes: [{ path: file, commit: 'HEAD', text: quoted }],
+	})
+	const diagram = {
+		kind: 'sequence',
+		title: 'A run starts the store',
+		label: 'inferred',
+		participants: [{ name: 'run' }, { name: 'db' }],
+		messages: [
+			said('run', 'db', 'starts the store', 'src/core/run.ts', 'start()'),
+			said('db', 'run', 'keeps what it holds', 'src/store/db.ts', 'keep()'),
+		],
+	}
+	const model = await scriptedModel(reply('A run starts the store.', { diagrams: [diagram] }))
+	const { server, read } = await namedProject(model.baseUrl)
 	const state = { home: freshHome(() => null, { unfolded: new Set() }), rows: [] }
 	const app = {
 		state,
@@ -356,6 +371,13 @@ test('the canvas draws a level it read from a real server, and the changes layer
 	const changed = textOf(draw())
 	assert.match(changed, /store .*1 file/, 'the part the commit touched says how many files')
 	assert.match(changed, /core .*No change/, 'and the other says it did not change')
+
+	await ask(server, { question: 'How does a run start the store?' })
+	const { processes } = await json(server, '/api/processes')
+	Object.assign(arch, { layer: 'processes', process: processes[0]?.id })
+	const lit = textOf(architectureHtml({ home: state.home, arch, env, brief: null, column: false, processes }))
+	assert.match(lit, /A run starts the store/, 'the layer names the process the Processes page lists')
+	assert.match(lit, /core step 1 .*store step 2 /, 'and numbers each part in the order the process passes through it')
 
 	Object.assign(state.home, { trail: [WHOLE, { name: 'store', within: ['src/store'] }], change: 'none' })
 	arch.layer = null

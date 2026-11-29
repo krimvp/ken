@@ -8,7 +8,6 @@ import { keyHtml, switchCardHtml, VIEW_NAMES, viewDrawing, viewOn, viewsOffered 
 import { arrowId, partId, processId } from '../brief/concept-id.js'
 import { folderTreeHtml } from '../folder-tree/folder-tree.js'
 import { canStartAgain, jobLineHtml, latest, live, madeNothing, STOPPED } from '../jobs/jobs.js'
-import { diagramOf } from '../level/content.js'
 import { colourOf, projectName } from '../level/level-state.js'
 import { DOING, endedWords } from '../level/runs.js'
 import { icon, partIcon } from '../shell/icons.js'
@@ -46,15 +45,6 @@ export function worldOf(layout, inside) {
 	}
 }
 
-// The drawn processes of the level on screen, each with its diagram once the page has read the reply that holds it.
-export function processesOf(home) {
-	return home.pictures.slice(1).map((picture) => ({
-		id: picture.id,
-		name: picture.title ?? picture.asked,
-		diagram: diagramOf(home.replies.get(picture.id)),
-	}))
-}
-
 function crumbHtml(home) {
 	const colour = home.trail.length > 1 ? colourOf(home)('') : ''
 	const steps = home.trail.map((step, i) => {
@@ -80,7 +70,7 @@ function layersHtml(arch) {
 function layerPickHtml(home, arch, processes) {
 	if (arch.layer === 'processes') {
 		if (processes.length === 0) {
-			return `<div class="k-float k-layer-pick"><span class="k-float-note">No process is drawn for this level yet.</span><button data-act="arch-draw" data-key="pick-draw">${icon('pencil')}Draw one</button></div>`
+			return `<div class="k-float k-layer-pick"><span class="k-float-note">No process is drawn yet.</span><button data-act="arch-draw" data-key="pick-draw">${icon('pencil')}Draw one</button></div>`
 		}
 		const picks = processes.map(
 			(process) =>
@@ -260,7 +250,7 @@ function treeSaidHtml(home, env) {
 // view is { home, arch, env, brief, column, topViews }: the level and what is laid over it, the canvas's own state,
 // what the page around it is doing, the id of the open brief, whether the window is narrow, and the top level's
 // drawings, which the switch offers at any depth.
-export function architectureHtml({ home, arch, env, brief, column, topViews, text = 'pictures' }) {
+export function architectureHtml({ home, arch, env, brief, column, topViews, processes = [], text = 'pictures' }) {
 	const { look, problem } = home
 	const offered = viewsOffered(home, topViews)
 	const on = home.trail.length > 1 ? 'parts' : viewOn(arch, offered)
@@ -285,9 +275,8 @@ export function architectureHtml({ home, arch, env, brief, column, topViews, tex
 	const layout = levelLayout(look, column)
 	const world = worldOf(layout, inside)
 	const colour = colourOf(home)
-	const processes = processesOf(home)
 	const process = processes.find((each) => each.id === arch.process) ?? null
-	const stops = arch.layer === 'processes' && process?.diagram ? processStops(process.diagram, look.boxes) : null
+	const stops = arch.layer === 'processes' && process ? processStops(process.messages, look.boxes) : null
 	const classes = look.boxes.map((box) => colour(box.name))
 	if (on !== 'parts') {
 		const drawn = viewDrawing({
@@ -325,7 +314,7 @@ export function architectureHtml({ home, arch, env, brief, column, topViews, tex
 		blockHtml(box, i, layout.blocks[i], {
 			home,
 			layer: arch.layer,
-			stops: stops?.byBlock[i] ?? [],
+			stops: stops?.byBlock[i] ?? null,
 			colour: classes[i],
 			picked: brief === partId(look.within, box.name),
 		}),

@@ -1,18 +1,17 @@
 // The layers of the canvas: a second reading of the same blocks. "Processes" lights the parts one drawn process
 // passes through and numbers them in order. "Changes" shows what a span of commits or one change touched. "What you
 // know" shows what ken thinks the reader knows of each part, large. A layer never moves a block.
-import { diagramPath } from '../level/content.js'
 import { partOf } from '../project/walk.js'
 
 export const LAYER_NAMES = { processes: 'Processes', changes: 'Changes', know: 'What you know' }
 
-// The parts a drawn process passes through, in order: each numbered step of its diagram passes through every part
-// that holds a file it quotes, in the order it quotes them, so a step that quotes a call and the code it reaches
-// lights both parts. Steps in a row in one part are one stop there. The answer has, for each block of the level, the
-// numbers of its stops, and how many stops there are.
-export function processStops(diagram, boxes) {
+// The parts a drawn process passes through, in order: each of its steps, as GET /api/processes sends them, passes
+// through every part that holds a file it quotes, in the order it quotes them, so a step that quotes a call and the
+// code it reaches lights both parts. Steps in a row in one part are one stop there. The answer has, for each block of
+// the level, the numbers of its stops, and how many stops there are.
+export function processStops(steps, boxes) {
 	const stops = []
-	for (const step of diagramPath(diagram)) {
+	for (const step of steps) {
 		for (const quote of step.quotes) {
 			const part = typeof quote.path === 'string' ? partOf(quote.path, boxes) : -1
 			if (part >= 0 && stops.at(-1) !== part) stops.push(part)

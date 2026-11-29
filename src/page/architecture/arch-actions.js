@@ -8,7 +8,7 @@ import { viewOfConcept, viewOn, viewsOffered } from '../arch-views/switch.js'
 import { freshTree } from '../folder-tree/folder-tree.js'
 import { WHOLE } from '../level/level-state.js'
 import { fill } from '../shell/fill.js'
-import { architectureHtml, processesOf } from './architecture.js'
+import { architectureHtml } from './architecture.js'
 import { fitJobs } from './blocks.js'
 import { canvasCamera } from './camera.js'
 import { changeChoices } from './layers.js'
@@ -53,6 +53,11 @@ export function archActions(app) {
 	// A brief open beside the canvas takes its right side on a wide window, and lies over all of it on a narrow one.
 	const drawer = () => (state.brief.id !== null && wide.matches ? $('#brief').offsetWidth : 0)
 	arch.view = app.stored('ken-arch-view')
+	// The drawn processes, the same list Home and the Processes page show. The layer lights one of them.
+	const processes = () => state.procs.list ?? []
+	const pickProcess = () => {
+		if (!processes().some((each) => each.id === arch.process)) arch.process = processes()[0]?.id ?? null
+	}
 	const onShow = () => (state.home.trail.length > 1 ? 'parts' : viewOn(arch, viewsOffered(state.home)))
 	// Zooming in past 100% opens a folded drawing, and zooming well out folds it again, about the same point.
 	const camera = canvasCamera(page, arch, drawer, (z) => {
@@ -92,7 +97,16 @@ export function archActions(app) {
 		const scroll = reading?.scrollTop ?? 0
 		const drawn = fill(
 			page,
-			architectureHtml({ home, arch, env, brief: state.brief.id, column, topViews, text: state.shell.prefs.text }),
+			architectureHtml({
+				home,
+				arch,
+				env,
+				brief: state.brief.id,
+				column,
+				topViews,
+				processes: processes(),
+				text: state.shell.prefs.text,
+			}),
 		)
 		const readAfter = page.querySelector('.k-arch-reading')
 		if (readAfter && reading?.dataset.level === readAfter.dataset.level) readAfter.scrollTop = scroll
@@ -237,7 +251,7 @@ export function archActions(app) {
 			const layer = arch.layer === el.dataset.layer ? null : el.dataset.layer
 			const wasChanges = arch.layer === 'changes'
 			arch.layer = layer
-			if (layer === 'processes') arch.process ??= processesOf(state.home)[0]?.id ?? null
+			if (layer === 'processes') pickProcess()
 			if (layer === 'changes') await layChange(changeChoices(state.home.changes)[0]?.change ?? 'none')
 			else if (wasChanges) await layChange('none')
 			render()
@@ -291,10 +305,10 @@ export function archActions(app) {
 		Object.assign(home, { selected: null, shown: null, opened: false, why: null, wayIn: 'learn', at: '' })
 		if (arch.layer !== 'changes') home.change = 'none'
 		else if (home.change === 'none') home.change = changeChoices(home.changes)[0]?.change ?? 'none'
-		await app.level.loads.refresh()
+		await Promise.all([app.level.loads.refresh(), app.procs.reread()])
 		// Process first: the page opens on how it works, so a drawn process is lit until the reader picks a layer.
-		if (arch.layer === null && !arch.layerPicked && processesOf(home).length > 0) arch.layer = 'processes'
-		if (arch.layer === 'processes') arch.process ??= processesOf(home)[0]?.id ?? null
+		if (arch.layer === null && !arch.layerPicked && processes().length > 0) arch.layer = 'processes'
+		if (arch.layer === 'processes') pickProcess()
 	}
 
 	function closeDraw() {
