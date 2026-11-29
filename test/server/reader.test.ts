@@ -64,7 +64,8 @@ test('what the page says the reader looked at is refused when ken cannot place i
 	assert.equal(await levelOf(server, 'src'), 'said')
 })
 
-test('a part ken named whose folder has since moved away can still be corrected, while its brief does not count as read', async () => {
+// A project whose model-named part "MCP adapter" sat in mcp, which a later commit moved to pkg/mcp.
+async function movedPart(): Promise<string> {
 	const { root } = buildRepository([
 		{ message: 'feat: start', files: { 'mcp/serve.ts': 'serve()\n', 'src/core/run.ts': 'run()\n' } },
 	])
@@ -81,7 +82,11 @@ test('a part ken named whose folder has since moved away can still be corrected,
 	mkdirSync(path.join(root, 'pkg'))
 	git(['mv', 'mcp', 'pkg/mcp'])
 	git(['commit', '-qm', 'refactor: move mcp under pkg'])
+	return root
+}
 
+test('a part ken named whose folder has since moved away can still be corrected, while its brief does not count as read', async () => {
+	const root = await movedPart()
 	const server = await openKen(root, readerHome())
 	assert.equal(await levelOf(server, 'MCP adapter'), 'new')
 	assert.deepEqual(await json(server, '/api/seen', { did: 'set', level: 'read', paths: ['mcp'] }), { written: true })
@@ -93,6 +98,14 @@ test('a part ken named whose folder has since moved away can still be corrected,
 	assert.equal(brief.status, 400, 'a brief of code that is gone says nothing of the code as it is now')
 	const nowhere = await call(server, '/api/seen', { did: 'said', paths: ['plugins'] })
 	assert.equal(nowhere.status, 400, 'a path no part ever held is still refused')
+})
+
+test("the brief of a part whose folder moved away offers no run of ken's model, while a part still in place offers one", async () => {
+	const server = await openKen(await movedPart(), readerHome())
+	const briefOf = async (part: string) =>
+		await json(server, `/api/brief?concept=${encodeURIComponent(`part::${part}`)}`)
+	assert.equal((await briefOf('MCP adapter')).explain, null)
+	assert.deepEqual((await briefOf('Core')).explain, { lens: { kind: 'explain', within: [], part: 'Core' } })
 })
 
 test('a line the reader takes back counts for nothing and leaves what ken recorded, while the file keeps it and the line that took it back', async () => {

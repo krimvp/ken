@@ -249,7 +249,8 @@ export function conceptReads(layout: LayoutSources, history: History) {
 			...fields,
 			staleFiles: await stalePoints(look.head, fields.points),
 			minutes: told ? fields.minutes : minutesFor([line, ...connections, ...written]),
-			explain: { lens: { kind: 'explain', within: look.within, part: box.name } },
+			// ken's model cannot read a part whose code left its paths, so its brief offers no run.
+			explain: box.state === 'gone' ? null : { lens: { kind: 'explain', within: look.within, part: box.name } },
 			questions: questionsAbout(id, written, all.answers),
 			decisions: decisionsOf(all.read, (decision) => fileQuotes(decision.quotes).some((quote) => inPart(quote.path))),
 			sideways: {
