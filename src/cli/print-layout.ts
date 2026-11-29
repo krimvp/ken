@@ -30,7 +30,7 @@ export async function layoutSources(
 	directory: string,
 ): Promise<{ kind: 'ok'; sources: LayoutSources } | { kind: 'refused'; message: string }> {
 	const found = await findRoot(directory)
-	if (found.kind !== 'ok') return { kind: 'refused', message: `${directory} is not inside a git repository.` }
+	if (found.kind !== 'ok') return { kind: 'refused', message: found.message }
 	const { root } = found
 	const project = gitRepository(root)
 	const none = { kind: 'refused', message: `${root} has no commits yet.` } as const

@@ -8,7 +8,7 @@ import { projectSessions, readSession, type Session, type TranscriptEntry } from
 export async function printSessions(directory: string, id: string | undefined, json: boolean): Promise<number> {
 	const found = await findRoot(directory)
 	if (found.kind !== 'ok') {
-		process.stderr.write(`${directory} is not inside a git repository.\n`)
+		process.stderr.write(`${found.message}\n`)
 		return 2
 	}
 	const transcripts = projectSessions(found.root, process.env)

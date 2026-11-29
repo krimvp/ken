@@ -76,7 +76,7 @@ export async function decide(argv: string[]): Promise<number> {
 		return 0
 	}
 	const found = await findRoot(values.repo ?? process.cwd())
-	if (found.kind !== 'ok') return cannotRun(`${values.repo ?? process.cwd()} is not inside a git repository.`)
+	if (found.kind !== 'ok') return cannotRun(found.message)
 	if (values.json && Object.keys(values).some((name) => name !== 'json' && name !== 'repo')) {
 		return cannotRun('Give the decision as options or as JSON on standard input, not both.')
 	}

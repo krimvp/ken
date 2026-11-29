@@ -89,9 +89,7 @@ export async function startChat(options: {
 	thread?: boolean
 }): Promise<{ kind: 'ok'; chat: Chat } | { kind: 'no-repository'; message: string }> {
 	const found = await findRoot(options.directory)
-	if (found.kind !== 'ok') {
-		return { kind: 'no-repository', message: `${options.directory} is not inside a git repository.` }
-	}
+	if (found.kind !== 'ok') return found
 	const project = gitRepository(found.root)
 	const repo = options.snapshots ? gitRepository(found.root, { alternate: options.snapshots }) : project
 	const sessions = projectSessions(found.root, options.env)

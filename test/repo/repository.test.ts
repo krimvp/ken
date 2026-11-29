@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
-import { type CommitHash, gitRepository, parsePath, type RepoPath } from '../../src/repo/index.ts'
+import { after, test } from 'node:test'
+import { type CommitHash, findRoot, gitRepository, parsePath, type RepoPath } from '../../src/repo/index.ts'
 import { buildRepository, OWNER } from '../fixtures/build-repository.ts'
 
 const COLLABORATOR = { name: 'Bo Helper', email: 'bo@example.com' }
@@ -61,6 +62,24 @@ test('a ref or path a model could pass as an option, or to leave the repository,
 	assert.deepEqual(await repo.resolve('no-such-branch'), { kind: 'no-commit', ref: 'no-such-branch' })
 	assert.equal(await commitAt('HEAD~3'), hashes[0])
 	assert.deepEqual(parsePath('./src//app.ts'), { kind: 'ok', path: 'src/app.ts' })
+})
+
+test('a folder git has but will not read, such as a bare repository, is refused in what git said, not as "not a git repository"', async () => {
+	const bare = mkdtempSync(join(tmpdir(), 'ken-bare-'))
+	const plain = mkdtempSync(join(tmpdir(), 'ken-plain-'))
+	after(() => [bare, plain].map((folder) => rmSync(folder, { recursive: true, force: true })))
+	execFileSync('git', ['init', '--quiet', '--bare', bare])
+
+	const refused = await findRoot(bare)
+	assert.equal(refused.kind, 'no-repository')
+	assert.match(refused.message, /\nfatal: .*work tree/, 'git names the cause')
+	assert.doesNotMatch(refused.message, /is not inside a git repository/)
+
+	assert.deepEqual(await findRoot(plain), {
+		kind: 'no-repository',
+		message: `${plain} is not inside a git repository.`,
+	})
+	assert.deepEqual(await findRoot(join(root, 'src')), { kind: 'ok', root: realpathSync(root) })
 })
 
 test('log lists who changed what and when, and leaves out commits and paths in .ken/', async () => {

@@ -53,7 +53,7 @@ export async function openProject(options: {
 	env: Record<string, string | undefined>
 }): Promise<{ kind: 'ok'; project: KenProject } | { kind: 'refused'; message: string }> {
 	const found = await findRoot(options.directory)
-	if (found.kind !== 'ok') return { kind: 'refused', message: `${options.directory} is not inside a git repository.` }
+	if (found.kind !== 'ok') return { kind: 'refused', message: found.message }
 	const { root } = found
 	const repo = gitRepository(root)
 	const home = kenHome(options.env)
