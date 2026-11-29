@@ -160,10 +160,11 @@ export function briefActions(app) {
 	}
 
 	// The files of the open brief, for the ten seconds after which ken counts it as read. A brief ken has not
-	// explained yet holds nothing to read, so it starts no wait.
+	// explained yet holds nothing to read, so it starts no wait. Nor does a brief of anything but a part or a file:
+	// an arrow, a frame or a term quotes lines of files in parts the reader did not open.
 	const readPaths = () => {
 		const brief = open()
-		return brief?.explained ? pathsOf(brief) : null
+		return brief?.explained && (brief.kind === 'part' || brief.kind === 'file') ? pathsOf(brief) : null
 	}
 
 	async function saved(change) {

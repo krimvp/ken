@@ -9,7 +9,7 @@ import { freshTree } from '../folder-tree/folder-tree.js'
 import { WHOLE } from '../level/level-state.js'
 import { fill } from '../shell/fill.js'
 import { architectureHtml, processesOf } from './architecture.js'
-import { fitJobs, isFileBlock } from './blocks.js'
+import { fitJobs } from './blocks.js'
 import { canvasCamera } from './camera.js'
 import { changeChoices } from './layers.js'
 
@@ -127,11 +127,6 @@ export function archActions(app) {
 		await app.level.moveTo(trail)
 		render()
 		$('.k-crumb [aria-current]')?.focus({ preventScroll: true })
-		const { look } = state.home
-		// A level of files is as deep as the canvas goes: the reader came to the part's code.
-		if (trail.length > 1 && look?.boxes.length > 0 && look.boxes.every((box) => isFileBlock(box, look))) {
-			void app.level.tell({ did: 'code', paths: trail.at(-1).within })
-		}
 	}
 
 	const inside = (box) => moveTo([...state.home.trail, { name: box.name, within: box.paths }])
