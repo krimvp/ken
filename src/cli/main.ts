@@ -4,8 +4,8 @@
 // "ken record" shows the project record, "ken map" the reader's understanding map, and "ken layout" one level of the
 // project's layout. "ken decide" logs a decision a coding agent makes as it works, and "ken sessions" reads the
 // sessions Claude Code saved for the project. None of these needs a model. "ken open" serves the page on 127.0.0.1.
-// The lenses print their list with no model, then ask the agent when one is set. "ken live" writes notes in the
-// terminal while a coding agent works, as "ken open --live" does on the page.
+// The lenses print their list with no model and exit with 0, and ask the agent to explain it when one is set.
+// "ken live" writes notes in the terminal while a coding agent works, as "ken open --live" does on the page.
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
@@ -20,6 +20,7 @@ import {
 	startChat,
 } from '../agent/index.ts'
 import { drawn } from '../diagram/index.ts'
+import { forReader } from '../map/index.ts'
 import type { RecordEntry } from '../record/index.ts'
 import { decide, optionProblem } from './decide.ts'
 import { watchLive } from './live.ts'
@@ -95,13 +96,21 @@ async function main(argv: string[]): Promise<number> {
 		process.stderr.write(`${lens.message}\n`)
 		return 2
 	}
-	if (lens) process.stdout.write(`${lens.text}\n\n`)
+	if (lens) process.stdout.write(`${forReader(lens.text)}\n`)
 	if (lens?.empty) return 0
 	const config = readModelConfig(flags, process.env)
 	if (config.kind !== 'ok') {
-		process.stderr.write(`${config.message}\n`)
-		return 2
+		// A lens has printed its list by now, and the list needs no model. With no model named, that is the whole job.
+		const listed = lens !== null && config.missing.length > 0
+		const unset = config.missing.map((setting) => setting.name).join(', ')
+		process.stderr.write(
+			listed
+				? `ken has no model to explain this list. To have it explained, set ${unset}. "ken chat" prints a line to copy.\n`
+				: `${config.message}\n`,
+		)
+		return listed ? 0 : 2
 	}
+	if (lens) process.stdout.write('\n')
 	// A script that asks for JSON is not a reader, so its questions leave the reader's map alone.
 	const opened = values.json ? null : await mapOf(directory)
 	const reader =

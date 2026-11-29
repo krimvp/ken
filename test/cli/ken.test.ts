@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { readModelConfig } from '../../src/agent/index.ts'
-import { openMap } from '../../src/map/index.ts'
+import { LIST_SAID, openMap } from '../../src/map/index.ts'
 import { fileRecordStore } from '../../src/record/index.ts'
 import { gitRepository } from '../../src/repo/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
@@ -433,10 +433,30 @@ test('ken catch-up lists the topics whose code changed since the reader understo
 		KEN_HOME: home,
 	})
 
-	assert.equal(code, 2, 'no model, so nothing explains the list')
+	assert.equal(code, 0, 'the list is the whole answer when no model is set')
 	assert.match(stdout, /^- You understood totals .*changed since: app\.py line 2\.$/m)
 	assert.doesNotMatch(stdout, /naming/, 'a topic whose code did not change is not listed')
-	assert.match(stderr, /KEN_MODEL/)
+	assert.match(stderr, /^[^\n]*KEN_MODEL[^\n]*\n$/, 'one line says no model explains the list')
+})
+
+test('a lens shows its reader the list without the line that tells the model who "you" is, and still sends the model that line', async () => {
+	const model = await scriptedModel([{ text: 'One commit landed.' }])
+	const home = mkdtempSync(path.join(tmpdir(), 'ken-home-'))
+	after(() => rmSync(home, { recursive: true, force: true }))
+
+	const { code, stdout, stderr } = await ken(['since', '3650', '--repo', buildRepository(COMMITS).root], {
+		...withModel(model.baseUrl),
+		KEN_HOME: home,
+	})
+
+	assert.equal(code, 0, `${stderr}${stdout}`)
+	assert.match(stdout, /^- 1 commit: /m)
+	assert.match(stdout, /One commit landed\./)
+	assert.ok(!stdout.includes('"you" means me'), `the reader is not told who "you" is: ${stdout}`)
+	assert.ok(
+		JSON.stringify(model.requests[0]?.messages).includes(JSON.stringify(LIST_SAID).slice(1, -1)),
+		'the model is',
+	)
 })
 
 test('ken follow-up prints what is open with no model: the decision that needs the owner, and the topic a collaborator changed with their commit', async () => {
@@ -484,7 +504,7 @@ test('ken follow-up prints what is open with no model: the decision that needs t
 		KEN_HOME: home,
 	})
 
-	assert.equal(code, 2, 'no model, so nothing explains the list')
+	assert.equal(code, 0, 'the list is the whole answer when no model is set')
 	assert.match(stdout, /^- A decision needs your call: What does an empty cart cost\? What was chosen: "Zero/m)
 	assert.match(
 		stdout,
