@@ -22,12 +22,13 @@ const { root, hashes } = buildRepository(COMMITS)
 const [base = '', head = ''] = hashes
 const NO_KEN_VARIABLES = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('KEN_')))
 
-// Async, because the scripted model answers from this process while ken runs.
-function ken(args: string[], env: Record<string, string | undefined>) {
+// Async, because the scripted model answers from this process while ken runs. typed is what ken reads on standard input.
+function ken(args: string[], env: Record<string, string | undefined>, typed = '') {
 	return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-		execFile('node', [KEN, ...args], { env }, (error, stdout, stderr) => {
+		const child = execFile('node', [KEN, ...args], { env }, (error, stdout, stderr) => {
 			resolve({ code: typeof error?.code === 'number' ? error.code : 0, stdout, stderr })
 		})
+		child.stdin?.end(typed)
 	})
 }
 
@@ -324,6 +325,22 @@ test('ken ask prints a risk the second look withdrew with the line that rules it
 	assert.doesNotMatch(stdout, /Risk: An empty list now fails/, 'the withdrawn risk is not among the risks')
 	assert.match(stdout, /Risk: A caller that passes text/)
 	assert.match(stdout, /No test covers total\.[^\n]*\n {3}ken searched for `test_total` at \w{7} and found nothing\./)
+})
+
+test('a model error goes to stderr, and ken chat exits with 1 when a question it was piped got no reply', async () => {
+	const refused = await scriptedModel([{ status: 401 }, { status: 401 }, { text: 'total adds the items.' }])
+	const env = withModel(refused.baseUrl)
+	const project = buildRepository(COMMITS).root
+
+	const asked = await ken(['ask', 'What does total do?', '--repo', project], env)
+	assert.equal(asked.code, 1, asked.stderr)
+	assert.match(asked.stderr, /^Error: .*401/m)
+	assert.doesNotMatch(asked.stdout, /Error/, 'stdout holds the reply and nothing else')
+
+	const chat = await ken(['chat', '--repo', project], env, 'What does total do?\nAnd for an empty list?\n')
+	assert.match(chat.stderr, /^Error: .*401/m)
+	assert.match(chat.stdout, /total adds the items\./, 'the second question got its reply')
+	assert.equal(chat.code, 1, 'one of the two questions got no reply')
 })
 
 test('ken refuses to start without a model, and says what to set', async () => {

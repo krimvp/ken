@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The ken command. "ken chat" talks about a repository in the terminal. "ken ask" answers one question and exits, as
-// text or as JSON for scripts. Exit code 0 means a reply, 1 means none, 2 means ken could not start.
+// text or as JSON for scripts. Exit code 0 means a reply, 1 means none, 2 means ken could not start. "ken chat" exits
+// with 1 when any question got no reply, so a script that pipes questions in can tell that an answer is missing.
 // "ken record" shows the project record, "ken map" the reader's understanding map, and "ken layout" one level of the
 // project's layout. "ken decide" logs a decision a coding agent makes as it works, and "ken sessions" reads the
 // sessions Claude Code saved for the project. None of these needs a model. "ken open" serves the page on 127.0.0.1.
@@ -127,7 +128,7 @@ async function main(argv: string[]): Promise<number> {
 		if (parsed.kind === 'chat') return await talk(chat)
 		const question = parsed.kind === 'ask' ? parsed.question : (lens?.text ?? '')
 		if (values.json) return await askForJson(chat, question)
-		return (await printQuestion(chat.ask(question), process.stdout)) ? 0 : 1
+		return (await printQuestion(chat.ask(question), process.stdout, process.stderr)) ? 0 : 1
 	} finally {
 		await chat.close()
 	}
@@ -228,6 +229,7 @@ async function talk(chat: Chat): Promise<number> {
 	const terminal = process.stdin.isTTY === true
 	const lines = createInterface({ input: process.stdin, output: process.stdout, terminal })
 	let running: AbortController | undefined
+	let unanswered = false
 	lines.on('SIGINT', () => (running ? running.abort() : lines.close()))
 	process.stdout.write(`ken reads ${chat.root}. Ask a question. Press Ctrl-D to leave.\n${LEGEND}\n`)
 	lines.setPrompt('> ')
@@ -237,13 +239,13 @@ async function talk(chat: Chat): Promise<number> {
 		if (question !== '') {
 			if (!terminal) process.stdout.write(`${question}\n`)
 			running = new AbortController()
-			await printQuestion(chat.ask(question, running.signal), process.stdout)
+			if (!(await printQuestion(chat.ask(question, running.signal), process.stdout, process.stderr))) unanswered = true
 			running = undefined
 		}
 		lines.prompt()
 	}
 	process.stdout.write('\n')
-	return 0
+	return unanswered ? 1 : 0
 }
 
 async function askForJson(chat: Chat, question: string): Promise<number> {
