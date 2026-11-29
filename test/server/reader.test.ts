@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { fileRecordStore } from '../../src/record/index.ts'
+import { gitRepository } from '../../src/repo/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
 import { call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
 
@@ -59,6 +62,37 @@ test('what the page says the reader looked at is refused when ken cannot place i
 	assert.equal(await levelOf(server, 'src'), 'seen')
 	assert.deepEqual(await json(server, '/api/seen', said), { written: true }, 'said again after taking it back')
 	assert.equal(await levelOf(server, 'src'), 'said')
+})
+
+test('a part ken named whose folder has since moved away can still be corrected, while its brief does not count as read', async () => {
+	const { root } = buildRepository([
+		{ message: 'feat: start', files: { 'mcp/serve.ts': 'serve()\n', 'src/core/run.ts': 'run()\n' } },
+	])
+	const parts = [
+		{ name: 'MCP adapter', job: 'Serves the tools', paths: ['mcp'] },
+		{ name: 'Core', job: 'Runs the work', paths: ['src/core'] },
+	]
+	const named = await fileRecordStore(root, gitRepository(root)).append(
+		[{ kind: 'layout', within: [], at: 'HEAD', parts, arrows: [] }],
+		'project',
+	)
+	if (named.kind !== 'appended') assert.fail(named.problems.join(' '))
+	const git = (args: string[]) => execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: root })
+	mkdirSync(path.join(root, 'pkg'))
+	git(['mv', 'mcp', 'pkg/mcp'])
+	git(['commit', '-qm', 'refactor: move mcp under pkg'])
+
+	const server = await openKen(root, readerHome())
+	assert.equal(await levelOf(server, 'MCP adapter'), 'new')
+	assert.deepEqual(await json(server, '/api/seen', { did: 'set', level: 'read', paths: ['mcp'] }), { written: true })
+	assert.equal(await levelOf(server, 'MCP adapter'), 'read')
+	assert.deepEqual(await json(server, '/api/seen', { did: 'said', paths: ['mcp'] }), { written: true })
+	assert.equal(await levelOf(server, 'MCP adapter'), 'said')
+
+	const brief = await call(server, '/api/seen', { did: 'read', paths: ['mcp'], shown: 10_000 })
+	assert.equal(brief.status, 400, 'a brief of code that is gone says nothing of the code as it is now')
+	const nowhere = await call(server, '/api/seen', { did: 'said', paths: ['plugins'] })
+	assert.equal(nowhere.status, 400, 'a path no part ever held is still refused')
 })
 
 test('a line the reader takes back counts for nothing and leaves what ken recorded, while the file keeps it and the line that took it back', async () => {

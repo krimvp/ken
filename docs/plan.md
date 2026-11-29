@@ -116,6 +116,8 @@ The box also says where ken would open the part for this reader: a part new to t
 
 Looking is never understanding. ken says the reader read a part or opened its code. It says they know a part only when they said so. When a free question uses one part's exact name, its first answer starts with the last level the reader gave that part. If they said they know it and its code now differs, ken tells its model that too.
 
+A part ken's model named stays on the page after its code moved away from its paths. The reader can still open it, say they know it, or correct its level. Its brief is of code that is gone, so having it open is not written down as read.
+
 Opening a part does not move the commit they last looked at: only reading does. For a change the reader walked through, that commit is the change's own last commit when HEAD has it. Of all the lines that move it, the one at the newest commit counts, so walking through an older change does not undo having read the part at HEAD. The map keeps a day and no commit, so for a box that only the map speaks of, ken counts from where the reader's understanding of a changed topic starts.
 
 These lines also order what the page offers next, at most five things: the decisions that wait on the reader, each stale box with the most commits first and then the most lines, the reader's own work or the newest merge they have not walked through, a stale box with one commit unless they said they know it, the next stop of the tour, then the parts they never opened. No model takes part.

@@ -211,7 +211,10 @@ export async function openServer(options: {
 		if (where === 'POST /api/seen') {
 			const body = await readJson(request)
 			const sent = body.kind === 'ok' ? readSent(body.value) : body
-			const taken = sent.kind === 'ok' ? await takeSent(seen, layout.repo, sent.sent, new Date()) : sent
+			const taken =
+				sent.kind === 'ok'
+					? await takeSent(seen, layout.repo, (await record.read()).entries, sent.sent, new Date())
+					: sent
 			if (taken.kind === 'refused') return sendJson(response, 400, { message: taken.problem })
 			const { added } = taken
 			if (added === 'missing') return sendJson(response, 400, { message: 'ken wrote no line at that moment.' })
