@@ -395,8 +395,14 @@ export async function openServer(options: {
 		})
 	} catch (error) {
 		await project.close()
-		const busy = error instanceof Error && 'code' in error && error.code === 'EADDRINUSE'
-		if (busy) return { kind: 'refused', message: `Port ${options.port} is in use. Give another with --port.` }
+		const code = error instanceof Error && 'code' in error ? error.code : null
+		if (code === 'EADDRINUSE') {
+			return { kind: 'refused', message: `Port ${options.port} is in use. Give another with --port.` }
+		}
+		if (code === 'EACCES') {
+			const message = `Port ${options.port} needs rights you do not have. Give a port from 1024 up with --port.`
+			return { kind: 'refused', message }
+		}
 		throw error
 	}
 	const address = server.address()
