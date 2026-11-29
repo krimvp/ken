@@ -1,4 +1,4 @@
-import type { Commit, CommitHash, Repository } from '../repo/index.ts'
+import type { Commit, CommitHash, Range, Repository } from '../repo/index.ts'
 import { day } from './when.ts'
 
 // days: the last N days. day: since the start of a day, in UTC. question: since the owner's last question, from the
@@ -68,20 +68,23 @@ export async function timeRange(
 			: since.kind === 'day'
 				? `${since.day}T00:00:00.000Z`
 				: since.askedAt
+	// A question asked at a commit this history still holds starts the span at that commit, not at its time.
 	const asked = since.kind === 'question' && since.head ? await repo.resolve(since.head, signal) : null
-	const before = asked?.kind === 'ok' ? asked.commit : await repo.before(head.commit, start, signal)
-	const base = before ?? (await repo.firstCommit(signal))
-	if (base === null) return { kind: 'refused', problem: 'The project has no commits yet.' }
-	const [logged, first] = await Promise.all([
-		base === head.commit ? null : repo.log({ base, head: head.commit }, signal),
-		before === null ? repo.mainLine(base, 1, signal) : null,
-	])
-	if (logged?.kind === 'too-large' || first?.kind === 'too-large') {
+	const landed =
+		asked?.kind === 'ok'
+			? await landedAfter(repo, { base: asked.commit, head: head.commit }, signal)
+			: await repo.landedSince(head.commit, start, signal)
+	if (landed.kind === 'too-large') {
 		return { kind: 'refused', problem: 'That span holds too many commits to read. Pick a shorter one.' }
 	}
-	const landed = [...(logged?.commits ?? []), ...(first?.commits ?? [])]
-	const commits = landed.filter((commit) => commit.parents.length < 2)
-	return { kind: 'ok', range: { since, start, base, head: head.commit, fromFirst: before === null, commits } }
+	const { base, fromFirst } = landed
+	const commits = landed.commits.filter((commit) => commit.parents.length < 2)
+	return { kind: 'ok', range: { since, start, base, head: head.commit, fromFirst, commits } }
+}
+
+async function landedAfter(repo: Repository, range: Range, signal?: AbortSignal) {
+	const logged = await repo.log(range, signal)
+	return logged.kind === 'ok' ? { ...logged, base: range.base, fromFirst: false } : logged
 }
 
 // A span of time the page offers to lay over the picture as a change, so the reader can catch up. change is the range

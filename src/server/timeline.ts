@@ -1,7 +1,7 @@
 // The commits of the last days, counted by day, for the line the reader drags across to pick a span. Merges are
 // counted apart, since the commits a merge brings are counted themselves. A day is a day in UTC, as in a change
 // asked for as "since:2026-11-01", so a span picked here asks for the same commits there.
-import type { Commit, Repository } from '../repo/index.ts'
+import type { Repository } from '../repo/index.ts'
 
 export type TimelineDay = { day: string; commits: number; merges: number }
 
@@ -18,18 +18,10 @@ export async function timelineOf(
 	const head = await repo.resolve('HEAD', signal)
 	if (head.kind !== 'ok') return { kind: 'ok', days: [] }
 	const start = new Date(now.getTime() - days * DAY_MS).toISOString()
-	const before = await repo.before(head.commit, start, signal)
-	const base = before ?? (await repo.firstCommit(signal))
-	if (base === null) return { kind: 'ok', days: [] }
-	// A span that reaches the project's start begins at its first commit, which a range from it leaves out.
-	const [logged, first] = await Promise.all([
-		base === head.commit ? null : repo.log({ base, head: head.commit }, signal),
-		before === null ? repo.mainLine(base, 1, signal) : null,
-	])
-	if (logged?.kind === 'too-large' || first?.kind === 'too-large') return { kind: 'too-large' }
-	const landed: Commit[] = [...(logged?.commits ?? []), ...(first?.commits ?? [])]
+	const landed = await repo.landedSince(head.commit, start, signal)
+	if (landed.kind === 'too-large') return { kind: 'too-large' }
 	const byDay = new Map<string, TimelineDay>()
-	for (const commit of landed) {
+	for (const commit of landed.commits) {
 		if (commit.date < start) continue
 		const day = commit.date.slice(0, 10)
 		const entry = byDay.get(day) ?? { day, commits: 0, merges: 0 }

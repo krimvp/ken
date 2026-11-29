@@ -112,6 +112,14 @@ export interface Repository {
 	// The newest commit on head's main line that git committed at or before the moment, an ISO date. Null when every
 	// commit is newer. The commit date, not the author date, so a commit rebased onto the line counts from when it landed.
 	before(head: CommitHash, moment: string, signal?: AbortSignal): Promise<CommitHash | null>
+	// What landed on head's main line since the moment, an ISO date, newest first: the commits head reaches that base
+	// does not, merges among them. base is the commit before gives. When every commit is newer, fromFirst says so: base
+	// is then the first commit, and commits holds it too, though a range from base leaves it out.
+	landedSince(
+		head: CommitHash,
+		moment: string,
+		signal?: AbortSignal,
+	): Promise<{ kind: 'ok'; base: CommitHash; fromFirst: boolean; commits: Commit[] } | TooLarge>
 	// File names at both ends of a change, without loading its patch.
 	diffFiles(
 		range: Range,

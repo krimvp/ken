@@ -71,6 +71,21 @@ test('what plain code reads first: the README paragraph past its heading and bad
 	assert.deepEqual(sizeOf(sizes, ['src']), { lines: 4, commits: 1 })
 })
 
+test('the recent commits are the ones a merge brought, with the people who wrote them, not the merge and who made it', async () => {
+	const bo = { name: 'Bo Helper', email: 'bo@example.com' }
+	const { root, hashes } = buildRepository([
+		{ message: 'feat: start', files: { 'README.md': '# shop\n' } },
+		{ message: 'feat: place an order', author: bo, files: { 'src/place.ts': 'export const place = 1\n' } },
+		{ message: 'feat: pay for it', author: bo, files: { 'src/pay.ts': 'export const pay = 1\n' } },
+		{ message: 'merge the orders', parent: 0, merge: 2, files: {} },
+	])
+	const now = new Date('2026-01-05T00:00:00Z')
+	const { look, sizes } = await readFirstLook(gitRepository(root), (hashes[3] ?? '') as CommitHash, now)
+
+	assert.deepEqual({ commits: look.activity.commits, people: look.activity.authors }, { commits: 3, people: 2 })
+	assert.equal(sizeOf(sizes, ['src']).commits, 2, 'both commits that touched src count, not the one merge')
+})
+
 test('a project with no README and no manifest gets no quote and no name, and still its languages', async () => {
 	const { look } = await firstLookOf({ 'main.go': 'package main\n\nfunc main() {\n}\n' })
 	assert.equal(look.about, null)

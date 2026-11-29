@@ -69,7 +69,7 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 		return run.kind === 'ok' && run.stdout.trim() === 'blob'
 	}
 
-	return {
+	const repository: Repository = {
 		async resolve(ref, signal) {
 			if (ref.startsWith('-')) return { kind: 'refused', reason: `ref "${ref}" starts with "-"` }
 			if (ref.trim() === '' || ref.includes('\0'))
@@ -285,6 +285,19 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 			return HASH.test(hash) ? (hash as CommitHash) : null
 		},
 
+		async landedSince(head, moment, signal) {
+			const before = await repository.before(head, moment, signal)
+			const base = before ?? (await repository.firstCommit(signal))
+			if (base === null) throw new Error(`git found no first commit under the resolved commit ${head}`)
+			const [logged, first] = await Promise.all([
+				base === head ? null : repository.log({ base, head }, signal),
+				before === null ? repository.mainLine(base, 1, signal) : null,
+			])
+			if (logged?.kind === 'too-large' || first?.kind === 'too-large') return tooLarge
+			const commits = [...(logged?.commits ?? []), ...(first?.commits ?? [])]
+			return { kind: 'ok', base, fromFirst: before === null, commits }
+		},
+
 		async diffFiles({ base, head }, signal) {
 			const run = await gitKept(
 				[base, head],
@@ -411,6 +424,7 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 			return { kind: 'ok', lines: parseBlame(run.stdout) }
 		},
 	}
+	return repository
 }
 
 // The size, last change and line count of a file in the working tree, or null when it is gone. lines is null for a
