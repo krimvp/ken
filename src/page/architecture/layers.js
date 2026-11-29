@@ -7,19 +7,20 @@ export const LAYER_NAMES = { processes: 'Processes', changes: 'Changes', know: '
 
 // The parts a drawn process passes through, in order: each of its steps, as GET /api/processes sends them, passes
 // through every part that holds a file it quotes, in the order it quotes them, so a step that quotes a call and the
-// code it reaches lights both parts. Steps in a row in one part are one stop there. The answer has, for each block of
-// the level, the numbers of its stops, and how many stops there are.
+// code it reaches lights both parts. Steps in a row in one part are one stop there, under the number of the first.
+// The answer has, for each block of the level, the numbers of the steps that stop there, which are the numbers the
+// Processes page gives them, and how many stops there are.
 export function processStops(steps, boxes) {
 	const stops = []
 	for (const step of steps) {
 		for (const quote of step.quotes) {
 			const part = typeof quote.path === 'string' ? partOf(quote.path, boxes) : -1
-			if (part >= 0 && stops.at(-1) !== part) stops.push(part)
+			if (part >= 0 && stops.at(-1)?.part !== part) stops.push({ part, n: step.n })
 		}
 	}
 	return {
 		count: stops.length,
-		byBlock: boxes.map((_, i) => stops.flatMap((part, k) => (part === i ? [k + 1] : []))),
+		byBlock: boxes.map((_, i) => stops.flatMap((stop) => (stop.part === i ? [stop.n] : []))),
 	}
 }
 

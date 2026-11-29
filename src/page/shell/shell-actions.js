@@ -269,7 +269,7 @@ export function shellActions(app) {
 	const topRead = () => reading ?? reread()
 
 	// ken wrote a line about the reader: only what ken thinks they know moves, so the top level and the briefs are
-	// read again, and the commits by day and what search can find stay.
+	// read again, and the commits by day stay. Search asks for its list again, since the briefs were dropped.
 	async function rereadKnows() {
 		app.briefs.forget()
 		const mine = ++topAsked

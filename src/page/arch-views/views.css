@@ -513,7 +513,7 @@
 	padding-right: 4px;
 }
 
-/* The small block has one line for its name, so the name gets all the width: "Code sandbox" was 4 pixels short. */
+/* The small block has one line for its name, so the name gets all the width. */
 .k-rt-part.is-second .k-rt-head {
 	gap: 8px;
 	padding-right: 0;

@@ -197,8 +197,8 @@ test('a drawn process numbers the parts it passes through in the order of its st
 	const stops = processStops(steps, boxes)
 	assert.deepEqual(
 		stops.byBlock,
-		[[1, 3], [2], [4]],
-		'a part the process comes back to has both its numbers, and a step that quotes a call and the code it reaches stops in both parts',
+		[[1, 6], [2], [6]],
+		'a part the process comes back to has the number of each step that stops there, as the Processes page numbers them, and a step that quotes a call and the code it reaches stops in both parts',
 	)
 	assert.equal(stops.count, 4, 'two steps in a row in one part are one stop, and a step in no part is none')
 })
