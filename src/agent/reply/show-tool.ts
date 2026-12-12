@@ -1100,6 +1100,10 @@ const LAYOUT_SCHEMA = {
 const SHOW_SCHEMA = {
 	type: 'object',
 	properties: {
+		final: {
+			type: 'boolean',
+			description: 'Set true when the words and claims in this turn finish the answer. Save any reader note first.',
+		},
 		scope: {
 			type: 'object',
 			description:
@@ -1155,7 +1159,7 @@ function offered(fields: readonly ShowField[]) {
 	return { type: 'object', properties } as const
 }
 
-// A free question can ask for any card. Keep the large drawing and brief forms within reach without sending them
+// Questions, change reviews and live notes can use any card. Keep the large drawing and brief forms within reach without sending them
 // on every read. The tool still checks its arguments against SHOW_SCHEMA, including forms the model already knows.
 const FORMATS = [
 	['diagrams', 'Component, sequence and data diagrams'],

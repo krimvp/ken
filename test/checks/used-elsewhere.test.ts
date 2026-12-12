@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkQuote, followedNames, usedElsewhere } from '../../src/checks/index.ts'
+import { checkAbsent, checkQuote, followedNames, usedElsewhere } from '../../src/checks/index.ts'
 import { gitRepository, type Repository, resolveRange } from '../../src/repo/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
 
@@ -83,6 +83,7 @@ const { root, hashes } = buildRepository([
 			'app/jobs.py': JOBS.join('\n'),
 			'app/run.py': 'from app.jobs import schedule, go\n\nschedule(job)\ngo()\n',
 			'app/busy.py': BUSY.join('\n'),
+			'.ken/record/notes.jsonl': '{"quote":"oldRetry()"}\n',
 			'docs/retry.md': 'Each retry waits `backoff(attempt)` milliseconds.\n',
 		},
 	},
@@ -99,6 +100,15 @@ async function found(repo: Repository, scope: { base: string; head: string }) {
 	const result = await usedElsewhere(repo, range.range)
 	return result.kind === 'ok' ? result.used : assert.fail('the fixture change is too large to search')
 }
+
+test('ken ignores saved quotes when checking code and refuses to check for missing code inside its record', async () => {
+	const repo = gitRepository(root)
+	const at = await repo.resolve(head)
+	assert.ok(at.kind === 'ok')
+	const text = 'oldRetry'
+	assert.equal((await checkAbsent(repo, at.commit, { text, under: null })).kind, 'absent')
+	assert.equal((await checkAbsent(repo, at.commit, { text, under: '.ken/record/' })).kind, 'refused')
+})
 
 test('a changed function, constant and type, in TypeScript and in Python, a removed function and a setting added to a type are found with the lines elsewhere that use them, never with a line of the change or an import', async () => {
 	const used = await found(gitRepository(root), { base, head })

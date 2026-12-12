@@ -73,6 +73,12 @@ function withdrawn(events: ChatEvent[]) {
 
 const SECOND_LOOK = 'ken checked the risks you sent'
 
+function checkReviewTools(request: ChatRequest | undefined) {
+	const show = request?.tools.find((tool) => tool.function.name === 'ken__show')
+	assert.ok(show?.function.parameters.properties.risks)
+	assert.ok(Buffer.byteLength(JSON.stringify(show.function.parameters)) < 12_000, 'drawing forms load on demand')
+}
+
 function canRevise(request: ChatRequest): boolean {
 	return request.tools.some((tool) => tool.function.name === 'review__revise_risks')
 }
@@ -172,6 +178,7 @@ test('risks of a question not about a change, and of a live note about one, show
 		],
 		{ kind: 'note' },
 	)
+	checkReviewTools(note.requests[0])
 	assert.equal(note.requests.length, 3)
 	assert.ok(!note.requests.some(canRevise))
 	assert.equal(risks(note.events).length, 1)
@@ -255,15 +262,15 @@ test('a scoped change opens risk review after checking its risks, even if the mo
 	const { events, requests } = await ask(
 		[
 			{ tool: 'core__enable_plugin', args: { name: 'review' } },
-			show({ risks: [FIRST_RISK] }),
-			{ text: '' },
+			show({ final: true, risks: [FIRST_RISK] }),
 			...nothingToRevise(1),
 		],
 		{ kind: 'change', range: scope.range, want: 'story' },
 	)
 
+	checkReviewTools(requests[0])
 	assert.match(toolResults(requests[1])[0] ?? '', /ken opens the second look/)
-	assert.deepEqual(requests.map(canRevise), [false, false, false, true, true])
+	assert.deepEqual(requests.map(canRevise), [false, false, true, true])
 	assert.deepEqual(
 		risks(events).map((risk) => risk.text),
 		[FIRST_RISK.text],

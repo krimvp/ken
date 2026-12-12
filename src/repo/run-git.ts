@@ -42,6 +42,8 @@ export async function runGit(
 	} catch (error) {
 		if (!(error instanceof Error) || !('code' in error)) throw error
 		if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return { kind: 'too-large' }
+		// Git grep exits 1 when the search worked but found no lines.
+		if (args[0] === 'grep' && error.code === 1) return { kind: 'ok', stdout: '' }
 		if (typeof error.code === 'number') {
 			return { kind: 'failed', code: error.code, stderr: 'stderr' in error ? String(error.stderr).trim() : '' }
 		}

@@ -3,7 +3,15 @@
 // language and with no parser, and a whole-word search at the head commit finds the other lines that hold each name. It
 // is a search, so it can miss a use and can find a different thing with the same name: ken says so wherever it shows
 // the list. The same search at the head commit checks an entry that says a thing is missing (see checkAbsent).
-import { type CommitHash, type FileDiff, parsePath, type Range, type Repository, type TooLarge } from '../repo/index.ts'
+import {
+	type CommitHash,
+	type FileDiff,
+	KEN_FOLDER,
+	parsePath,
+	type Range,
+	type Repository,
+	type TooLarge,
+} from '../repo/index.ts'
 import type { VerifiedGitQuote } from './quote-check.ts'
 
 export type Site = { path: string; line: number; text: string }
@@ -333,6 +341,9 @@ export async function checkAbsent(
 		}
 	}
 	const under = sought.under === null ? null : sought.under.replace(/^\.?\/+/, '')
+	if (under === KEN_FOLDER || under?.startsWith(`${KEN_FOLDER}/`)) {
+		return { kind: 'refused', problem: `Code searches leave out ken's record in ${KEN_FOLDER}/.` }
+	}
 	const within = (path: string) => under === null || path.startsWith(under)
 	if (under !== null) {
 		const listed = await repo.listFiles(commit, signal)

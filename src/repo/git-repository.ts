@@ -52,13 +52,13 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 			return { kind: 'ok', stdout } as const
 		}
 		const run = await runGit(root, args, signal, options.alternate ?? null, input, maxBytes)
-		if (run.kind !== 'ok' || run.stdout.length > KEPT_ONE || kept.has(key)) return run
+		if (run.kind !== 'ok' || key.length + run.stdout.length > KEPT_ONE || kept.has(key)) return run
 		kept.set(key, run.stdout)
-		keptChars += run.stdout.length
+		keptChars += key.length + run.stdout.length
 		for (const [old, text] of kept) {
 			if (keptChars <= KEPT_CHARS) break
 			kept.delete(old)
-			keptChars -= text.length
+			keptChars -= old.length + text.length
 		}
 		return run
 	}
@@ -99,11 +99,9 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 			// An empty pattern matches every line, so git grep counts them, in one call over the whole tree.
 			const run = await git(['grep', '-c', '-z', '-I', '--no-color', '-e', '', commit, '--'], signal)
 			if (run.kind === 'too-large') return tooLarge
-			// git grep exits 1 when no file has a line.
-			if (run.kind === 'failed' && run.code !== 1)
-				throw new Error(`git grep failed on a resolved commit: ${run.stderr}`)
+			if (run.kind === 'failed') throw new Error(`git grep failed on a resolved commit: ${run.stderr}`)
 			const lines = new Map<string, number>()
-			for (const record of run.kind === 'ok' ? run.stdout.split('\n') : []) {
+			for (const record of run.stdout.split('\n')) {
 				const [where = '', count = ''] = record.split('\0')
 				if (where !== '') lines.set(where.slice(commit.length + 1), Number(count))
 			}
@@ -123,14 +121,11 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 				'-e',
 				pattern,
 				commit,
-				...(paths ? literalPaths(paths) : ['--']),
+				...(paths ? literalPaths(paths) : OUTSIDE_RECORD),
 			]
-			const run = await git(args, signal)
+			const run = await gitKept([commit], args, signal)
 			if (run.kind === 'too-large') return tooLarge
-			// git grep exits 1 when nothing matches and 128 when the pattern does not compile.
-			if (run.kind === 'failed') {
-				return run.code === 1 ? { kind: 'ok', matches: [] } : { kind: 'bad-pattern', message: run.stderr }
-			}
+			if (run.kind === 'failed') return { kind: 'bad-pattern', message: run.stderr }
 			return { kind: 'ok', matches: parseGrep(run.stdout, commit) }
 		},
 
@@ -255,7 +250,7 @@ export function gitRepository(root: string, options: { alternate?: string } = {}
 		},
 
 		async message(commit, signal) {
-			const run = await git(['log', '-1', '--no-color', '--format=%B', commit], signal)
+			const run = await gitKept([commit], ['log', '-1', '--no-color', '--format=%B', commit], signal)
 			if (run.kind === 'too-large') return tooLarge
 			if (run.kind === 'failed') throw new Error(`git log failed on a resolved commit: ${run.stderr}`)
 			return { kind: 'ok', text: run.stdout.replace(/\n+$/, '') }

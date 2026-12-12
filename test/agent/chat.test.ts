@@ -142,9 +142,23 @@ test('a question in the terminal, which has no server memory, is told only of th
 	}
 })
 
+test('a complete answer with a checked claim needs no closing request', async () => {
+	const { events, requests } = await ask([
+		{ tool: 'ken__show', text: 'It waits.', args: { final: true, claims: [claim(TRUE_QUOTE)] } },
+		{ text: 'An extra turn.' },
+	])
+	assert.equal(requests.length, 1)
+	assert.deepEqual(
+		replyIn(events).items.map((item) => item.kind),
+		['words', 'card'],
+	)
+	assert.deepEqual(events.at(-1), { kind: 'done', outcome: 'answered' })
+})
+
 test('a show call with a good card, a false quote and a label the quotes do not allow shows the good card after the words, and sends back only the bad two, each with its problem', async () => {
 	const { events, requests } = await ask(
 		reply('Each retry now waits before the next attempt.', {
+			final: true,
 			scope: { base, head: 'HEAD' },
 			claims: [claim(TRUE_QUOTE, 'found-by-search'), claim(FALSE_QUOTE), claim(TRUE_QUOTE, 'recorded')],
 		}),

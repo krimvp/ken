@@ -4,7 +4,7 @@ import type { Tool, ToolOutcome } from 'aigent/plugin'
 import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
 import { fileRecordStore } from '../record/index.ts'
-import { findRoot, gitRepository, parsePath, type Repository } from '../repo/index.ts'
+import { findRoot, gitRepository, KEN_FOLDER, parsePath, type Repository } from '../repo/index.ts'
 import { projectSessions, secretHider } from '../transcripts/index.ts'
 import { SHORTEN_PROMPT, type Shorten, shortened, shortenQuestion } from './brief/shorten-lines.ts'
 import type { ChatEvent, Cost } from './chat-event.ts'
@@ -142,7 +142,7 @@ export async function startChat(options: {
 		const asked = shared ? null : { map: reader?.map, chat: thread, recalled }
 		const memory = memoryTools({ store, repo, memory: reader?.memory, asked })
 		const remember = reader ? [rememberTool(reader.notes, round)] : []
-		const formats = as.kind === 'question' ? showFormats(Boolean(as.focus)) : undefined
+		const formats = !lens && as.kind !== 'view' ? showFormats(as.kind === 'question' && Boolean(as.focus)) : undefined
 		const tools = lens
 			? [
 					...[...reads, ...memory, ...remember].filter((tool) => lens.tools.includes(tool.name)),
@@ -265,9 +265,8 @@ export async function startChat(options: {
 		const wanted =
 			as.kind === 'explain' ? as.tour.stops.map((part) => part.name) : as.kind === 'answer' ? [as.concept] : []
 		const wantsBrief = wanted.length > 0
-		let repairEndsAt = Number.POSITIVE_INFINITY
-		// The second look has its own stop, so ending it at its turn limit does not end the question.
-		const stops: Record<Round['step'], AbortController> = { talk: new AbortController(), risks: new AbortController() }
+		const stop = new AbortController()
+		const requestSignal = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
 		const tokens = { input: 0, output: 0 }
 		run.charge = (usage) => {
 			tokens.input += usage.input
@@ -308,7 +307,7 @@ export async function startChat(options: {
 			// revise_risks has told the model it is out of attempts. Stopping here keeps a model that ignores that from
 			// spending more turns.
 			if (event.type === 'tool_end' && current.step === 'risks' && current.passRejections >= MAX_PASS_REJECTIONS) {
-				stops.risks.abort()
+				stop.abort()
 			}
 			if (event.type === 'turn_end') {
 				run.turnsEnded += 1
@@ -345,24 +344,17 @@ export async function startChat(options: {
 				}
 				const passed = current.sentBack === sentBackBefore && calls.every(({ outcome }) => accepted(outcome))
 				sentBackBefore = current.sentBack
-				// A brief's question says to write nothing after the briefs, so once each has passed, the turn that would
-				// only close the run is not asked for. aigent ends a run at a stop that comes as its turn ends. A question in
-				// the reader's own words may still keep a note in that turn.
-				const noteLeft = current.typed && !remembered
-				if (
-					showOnly &&
-					passed &&
-					current.step === 'talk' &&
-					wantsBrief &&
-					briefCoverage(current.items, wanted).outcome === 'answered' &&
-					!noteLeft
-				) {
-					endedOnShow = true
-					stops.talk.abort()
-				}
-				// aigent stops the first step at its turns; the second look has fewer, so ken stops it.
-				if (current.step === 'talk' && run.turnsEnded >= repairEndsAt) stops.talk.abort()
-				if (current.step === 'risks' && run.turnsEnded >= STEPS.risks.turns) stops.risks.abort()
+				// Stop only after the whole turn passes. A typed brief may still need to save a reader note.
+				const completeBrief =
+					wantsBrief && (!current.typed || remembered) && briefCoverage(current.items, wanted).outcome === 'answered'
+				const finalAnswer =
+					writes &&
+					!again &&
+					calls.some(({ call }) => call.args.final === true) &&
+					!calls.some(({ call }) => call.args.work !== undefined && !current.scope?.work) &&
+					shown.some((item) => item.kind === 'card' && item.card.kind === 'claim') &&
+					!unverifiedSource(questionFocus, current.items)
+				endedOnShow = showOnly && passed && current.step === 'talk' && (completeBrief || finalAnswer)
 			}
 			if (event.type === 'record' && event.record.kind === 'usage') {
 				tokens.input += event.record.input + event.record.cacheRead + event.record.cacheWrite
@@ -370,9 +362,13 @@ export async function startChat(options: {
 			}
 		})
 		const started = performance.now()
-		const prompt = async (text: string, own: AbortController): Promise<RunResult> =>
+		const prompt = async (text: string, maxTurns = STEPS[current.step].turns): Promise<RunResult> =>
 			await session
-				.prompt(text, { signal: signal ? AbortSignal.any([signal, own.signal]) : own.signal })
+				.prompt(text, {
+					signal: requestSignal,
+					maxTurns,
+					stopAfter: () => endedOnShow,
+				})
 				.catch((error: unknown): RunResult => ({ stop: 'error', message: String(error), turns: 0 }))
 		const talk = async () => {
 			if (as.kind === 'change') events.push(await changeNamed(repo, as.range, signal))
@@ -397,30 +393,25 @@ export async function startChat(options: {
 				as.kind === 'question' && as.after !== undefined ? (as.after?.opening ?? '') : followUp ? thread.recent() : ''
 			if (earlier !== '') run.readerWords = true
 			const facts = lens ? await briefFacts(as, signal) : ''
-			let ran = await prompt(`${opening}${earlier}The question: ${question}${facts}`, stops.talk)
+			let result = await prompt(`${opening}${earlier}The question: ${question}${facts}`)
 			if (
 				wantsBrief &&
-				ran.stop === 'done' &&
+				result.stop === 'done' &&
 				briefCoverage(current.items, wanted).outcome !== 'answered' &&
-				(ran.text.trim() !== '' || current.items.length > 0 || current.sentBack > 0) &&
+				(result.text.trim() !== '' || current.items.length > 0 || current.sentBack > 0) &&
 				!signal?.aborted &&
 				run.turnsEnded < STEPS.talk.turns
 			) {
 				// One more chance to read the source and show a brief. Text that looks like a call never runs as a tool.
-				repairEndsAt = Math.min(run.turnsEnded + 4, STEPS.talk.turns)
 				events.push({
 					kind: 'step',
 					step: { kind: 'text', text: 'Asked the model to send the missing brief with a checked quote.' },
 				})
-				ran = await prompt(
+				result = await prompt(
 					'Use native tool calls to read any source you still need and call ken__show with each missing brief and a point supported by a code quote. If the code leaves the answer open, say so in the brief and show what the code does establish. Do not write a tool call as text.',
-					stops.talk,
+					Math.min(4, STEPS.talk.turns - run.turnsEnded),
 				)
 			}
-			const result: RunResult =
-				(endedOnShow || run.turnsEnded >= repairEndsAt) && ran.stop === 'aborted' && !signal?.aborted
-					? { stop: 'done', text: '', turns: ran.turns }
-					: ran
 			settleRetry('reply')
 			let secondLook: Cost | null = null
 			const { scope } = current
@@ -443,7 +434,7 @@ export async function startChat(options: {
 				current.step = 'risks'
 				run.turnsEnded = 0
 				await session.enable(REVIEW)
-				await prompt(riskPassQuestion(held, later), stops.risks)
+				await prompt(riskPassQuestion(held, later))
 				secondLook = costSince(before, tokens)
 			}
 			// Cards of a turn that never ended, and risks the second look did not settle, show as ken first checked them.
@@ -498,7 +489,7 @@ export async function startChat(options: {
 			yield* events.drain()
 		} finally {
 			unsubscribe()
-			for (const each of Object.values(stops)) each.abort()
+			stop.abort()
 			await talking
 		}
 	}
@@ -514,20 +505,23 @@ export async function startChat(options: {
 	): Promise<string> {
 		const record = await store.read()
 		if (forRecord(as)) return `${(await recordIndex(record, question, as, repo, signal)).text}\n\n`
-		const focus = as.kind === 'question' ? as.focus : undefined
+		const asked = question.split(`\n${LIST_SAID}`, 1)[0] ?? ''
+		let focus = as.kind === 'question' ? as.focus : undefined
+		if (as.kind === 'question' && !focus) {
+			focus = await sourceInQuestion(repo, asked, signal)
+			if (focus) found(focus)
+		}
 		const source = focus && 'path' in focus ? focus : undefined
 		const [index, at] = await Promise.all([
 			recordIndex(record, source ? `${question} ${source.path}` : question, as, repo, signal),
-			focus ? focusOpening(repo, focus, question.split(`\n${LIST_SAID}`, 1)[0] ?? '', signal) : '',
+			focus ? focusOpening(repo, focus, asked, signal) : '',
 		])
 		if (!reader) return `${index.text}\n\n${at}`
 		const [map, notes, prefs, part] = await Promise.all([
 			reader.map.read(new Date(), signal, { record, names: index.topics }),
 			reader.notes.read(),
 			reader.prefs.read(),
-			as.kind === 'question' && !focus
-				? reader.memory?.readerPart(question.split(`\n${LIST_SAID}`, 1)[0] ?? '', record, signal)
-				: null,
+			as.kind === 'question' && !focus ? reader.memory?.readerPart(asked, record, signal) : null,
 		])
 		if (part) found(part.focus)
 		if (notes.length > 0) run.readerWords = true
@@ -687,6 +681,27 @@ function eventQueue() {
 	}
 }
 
+// A single path:line or path:start-end gives a typed question the same source as a selection on the page.
+async function sourceInQuestion(
+	repo: Repository,
+	question: string,
+	signal?: AbortSignal,
+): Promise<QuestionFocus | undefined> {
+	const references = question.matchAll(
+		/(?:^|[\s(`'"])([\w./@-]+\.[a-zA-Z]\w*):([1-9]\d*)(?:-([1-9]\d*))?(?=$|[\s)`'",.!?])/g,
+	)
+	const [one, another] = references
+	if (!one?.[1] || another || one[1].length > 4096) return
+	const path = parsePath(one[1])
+	if (path.kind !== 'ok' || path.path.startsWith(`${KEN_FOLDER}/`)) return
+	const start = Number(one[2])
+	const end = Number(one[3] ?? one[2])
+	if (!Number.isSafeInteger(end) || end < start) return
+	const head = await repo.resolve('HEAD', signal)
+	if (head.kind !== 'ok' || !(await repo.objectIds(head.commit, [path.path], signal))[0]) return
+	return { path: path.path, commit: head.commit, start, end }
+}
+
 // A view points to saved evidence. It never establishes that an earlier drawing still matches the code.
 async function focusOpening(
 	repo: Repository,
@@ -701,7 +716,7 @@ async function focusOpening(
 		const file = path.kind === 'ok' && at.kind === 'ok' ? await repo.readFile(at.commit, path.path, signal) : null
 		const subject = focus.part
 			? `Ken found ${JSON.stringify(focus.path)} for ${JSON.stringify(focus.part.name)}`
-			: `The reader has ${JSON.stringify(focus.path)} open`
+			: `The question refers to ${JSON.stringify(focus.path)}`
 		const where = `${subject} at commit ${focus.commit}, lines ${focus.start} to ${focus.end}. Use that range for references like "this".`
 		if (at.kind !== 'ok' || file?.kind !== 'ok' || file.text.includes('\0'))
 			return `${where} No readable source was found there. Say so if the question needs those lines. ${steer}`

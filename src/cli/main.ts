@@ -233,8 +233,13 @@ async function talk(chat: Chat): Promise<number> {
 	let unanswered = false
 	lines.on('SIGINT', () => (running ? running.abort() : lines.close()))
 	process.stdout.write(`ken reads ${chat.root}. Ask a question. Press Ctrl-D to leave.\n${LEGEND}\n`)
+	// The input can close while ken answers, with more questions still in the queue.
+	let prompting = terminal
+	lines.once('close', () => {
+		prompting = false
+	})
 	lines.setPrompt('> ')
-	lines.prompt()
+	if (prompting) lines.prompt()
 	for await (const line of lines) {
 		const question = line.trim()
 		if (question !== '') {
@@ -243,7 +248,7 @@ async function talk(chat: Chat): Promise<number> {
 			if (!(await printQuestion(chat.ask(question, running.signal), process.stdout, process.stderr))) unanswered = true
 			running = undefined
 		}
-		lines.prompt()
+		if (prompting) lines.prompt()
 	}
 	process.stdout.write('\n')
 	return unanswered ? 1 : 0

@@ -73,10 +73,12 @@ test('a follow-up keeps the answer and its sources, and can recall an older answ
 		READ,
 		{ ...SHOW, args: { ...SHOW.args, scope: { base: hashes[0], head: hashes[1] } } },
 		{ text: '' },
-		{ text: 'The retry limit belongs to the caller.' },
+		{ text: `The retry limit belongs to the caller. ${'It waits. '.repeat(280)}The dispatcher sets the delay.` },
 		{ text: 'Configuration is loaded on startup.' },
 		{ text: 'A worker applies the configuration.' },
 		{ tool: 'ken__memory_search', args: { words: 'Retries run three times' } },
+		{ tool: 'ken__memory_search', args: { words: 'dispatcher' } },
+		{ tool: 'ken__memory_known', args: { about: 'chat:2', from: 2700 } },
 		{ text: 'Earlier we discussed the retry count.' },
 	])
 	const started = await startChat({
@@ -108,7 +110,10 @@ test('a follow-up keeps the answer and its sources, and can recall an older answ
 	const later = JSON.stringify(model.requests[6]?.messages)
 	assert.doesNotMatch(later, /Retries run three times/)
 	assert.match(toolResults(model.requests[7]).at(-1) ?? '', /What limits retries\?/)
-	assert.equal(model.requests.length, 8, 'keeping a reply takes no model call')
+	assert.doesNotMatch(JSON.stringify(model.requests[4]?.messages), /dispatcher/)
+	assert.match(toolResults(model.requests[8]).at(-1) ?? '', /chat:2.*dispatcher/)
+	assert.match(toolResults(model.requests[9]).at(-1) ?? '', /The dispatcher sets the delay/)
+	assert.equal(model.requests.length, 10, 'keeping a reply takes no model call')
 })
 
 test('asking for a brief loads only its card form and the next free question can show a checked claim', async () => {

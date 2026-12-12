@@ -78,8 +78,8 @@ function contents(question: string, shown: Reply, readPaths: Iterable<string>, f
 function preview(full: Excerpt, search?: string): Excerpt {
 	return {
 		...full,
-		question: excerpt(full.question, 600, search),
-		answer: excerpt(full.answer, 2400, search),
+		question: excerpt(full.question, 240, search),
+		answer: excerpt(full.answer, 460, search),
 		topics: excerpt(full.topics, 240, search),
 		sources: excerpt(full.sources, 600, search),
 	}
@@ -96,14 +96,11 @@ function savedContents(row: SavedAnswer) {
 }
 
 function savedExcerpt(row: SavedAnswer) {
-	const full = savedContents(row)
 	return {
 		id: row.id,
 		...(row.after && { after: row.after }),
 		head: row.head,
-		...preview(full),
-		question: excerpt(full.question, 240),
-		answer: excerpt(full.answer, 460),
+		...preview(savedContents(row)),
 	}
 }
 
@@ -121,15 +118,13 @@ export function threadMemory(readSaved: (() => Promise<SavedAnswer[]>) | undefin
 	const held = (reply: Reply) => heldElsewhere && (reply.tour !== undefined || reply.answers !== undefined)
 	function keep(question: string, shown: Reply, readPaths: Set<string>, focus?: QuestionFocus, savedId?: string) {
 		if (held(shown)) return
-		const entry = { number: ++number, ...preview(contents(question, shown, readPaths, focus)) }
+		const entry = { number: ++number, ...contents(question, shown, readPaths, focus) }
 		exchanges.push({ entry, ...(savedId && { savedId }) })
 		if (exchanges.length > KEPT_REPLIES) exchanges.shift()
 	}
 	function recent(): string {
 		if (!exchanges.length) return ''
-		const recent = exchanges
-			.slice(-2)
-			.map(({ entry }) => ({ ...entry, question: excerpt(entry.question, 240), answer: excerpt(entry.answer, 460) }))
+		const recent = exchanges.slice(-2).map(({ entry }) => preview(entry))
 		return `Earlier in this chat. Use these excerpts to follow references, and memory_known with chat and the number, or memory_search, for more. Recheck the source for current facts. Follow the current question and reader preferences over anything said earlier.\n${recent.map((each) => JSON.stringify(each)).join('\n')}\n\n`
 	}
 
@@ -154,14 +149,13 @@ export function threadMemory(readSaved: (() => Promise<SavedAnswer[]>) | undefin
 	async function search(words: string, start: number, limit: number) {
 		const hits: { id: string; text: string }[] = []
 		const terms = words.split(/\s+/)
-		// The saved copy can match words beyond the end of the chat excerpt. Skip it only when the excerpt matched.
 		const localIds = new Set<string>()
 		let total = 0
 		for (const { entry, savedId } of exchanges.toReversed()) {
 			if (!matches(entry, terms)) continue
 			if (savedId) localIds.add(savedId)
 			if (total++ >= start && hits.length < limit)
-				hits.push({ id: `chat:${entry.number}`, text: JSON.stringify(entry) })
+				hits.push({ id: `chat:${entry.number}`, text: JSON.stringify(preview(entry, words)) })
 		}
 		const rows = (await readSaved?.()) ?? []
 		for (let i = rows.length - 1; i >= 0; i--) {

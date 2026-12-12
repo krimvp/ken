@@ -130,7 +130,7 @@ export function explorationTools(
 		},
 		{
 			name: 'search',
-			description: `Search the files at a commit with an extended regular expression, as git grep -E does. Gives path:line: text for at most ${MAX_MATCHES} matching lines.`,
+			description: `Search files outside .ken at a commit with an extended regular expression, as git grep -E does. Gives path:line: text for at most ${MAX_MATCHES} matching lines.`,
 			parameters: {
 				type: 'object',
 				properties: {
@@ -146,7 +146,7 @@ export function explorationTools(
 				const pattern = read.text('pattern')
 				const scope = await scopeAt(repo, read.optionalText('commit'), read.optionalText('under'), ctx.signal)
 				if (scope.kind !== 'ok') return scope.result
-				const found = await repo.search(scope.commit, pattern, ctx.signal)
+				const found = await repo.search(scope.commit, pattern, ctx.signal, scope.folder ? [scope.folder] : undefined)
 				if (found.kind === 'bad-pattern') return refuse(`The pattern does not work: ${found.message}`)
 				if (found.kind === 'too-large') return refuse('The pattern matches too much. Make it narrower.')
 				const matches = found.matches.filter((match) => scope.contains(match.path))
@@ -317,7 +317,8 @@ async function fileAt(repo: Repository, rawPath: string, ref: string | undefined
 async function scopeAt(repo: Repository, ref: string | undefined, under: string | undefined, signal: AbortSignal) {
 	const commit = await commitAt(repo, ref ?? 'HEAD', signal)
 	if (commit.kind !== 'ok') return commit
-	if (under === undefined) return { kind: 'ok', commit: commit.commit, label: '', contains: () => true } as const
+	if (under === undefined)
+		return { kind: 'ok', commit: commit.commit, label: '', folder: undefined, contains: () => true } as const
 	const folder = pathOf(under)
 	if (folder.kind !== 'ok') return folder
 	const prefix = `${folder.path}/`
@@ -325,6 +326,7 @@ async function scopeAt(repo: Repository, ref: string | undefined, under: string 
 		kind: 'ok',
 		commit: commit.commit,
 		label: ` under ${folder.path}`,
+		folder: folder.path,
 		contains: (path: string) => path.startsWith(prefix),
 	} as const
 }

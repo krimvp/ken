@@ -6,6 +6,34 @@ import { buildRepository } from '../fixtures/build-repository.ts'
 import { ask, call, json, openKen, readerHome } from '../fixtures/ken-server.ts'
 import { scriptedModel } from '../fixtures/scripted-model.ts'
 
+test('one file and line range in a question opens the committed lines and keeps them for a follow-up', async () => {
+	const { root, hashes } = buildRepository([
+		{ message: 'Set the fee', files: { 'src/fee.ts': 'const oldFee = 1\nconst rate = 3\nexport const fee = rate\n' } },
+	])
+	await appendFile(join(root, 'src/fee.ts'), 'const draft = 5\n')
+	const model = await scriptedModel([
+		{ text: 'Three.' },
+		{ text: 'The fee uses it.' },
+		{ text: 'Compare them.' },
+		{ text: 'Outside.' },
+	])
+	const server = await openKen(root, readerHome(), model.baseUrl)
+	const events = await ask(server, { question: 'Explain `src/fee.ts:2-3`.' })
+	const entry = events.at(-1)?.view.entry
+	assert.deepEqual(entry.focus, { path: 'src/fee.ts', commit: hashes[0], start: 2, end: 3 })
+	assert.equal(entry.outcome, 'unverified')
+	const prompt = String(model.requests[0]?.messages.at(-1)?.content)
+	assert.match(prompt, /const rate = 3[\s\S]*export const fee = rate/)
+	assert.doesNotMatch(prompt, /oldFee|draft/)
+	await ask(server, { question: 'Where does it go?', after: entry.id })
+	assert.match(String(model.requests[1]?.messages.at(-1)?.content), /export const fee = rate/)
+	for (const question of ['Compare src/fee.ts:2 and src/fee.ts:3', 'Explain ../src/fee.ts:2']) {
+		const other = await ask(server, { question, after: null })
+		assert.equal(other.at(-1)?.view.entry.focus, undefined)
+		assert.doesNotMatch(String(model.requests.at(-1)?.messages.at(-1)?.content), /const rate = 3/)
+	}
+})
+
 test('a source question about consumers brings in lines from files that import the selection at the displayed revision', async () => {
 	const { root, hashes } = buildRepository([
 		{
