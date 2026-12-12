@@ -66,6 +66,8 @@ type Job<W, L> = JobAsk<W> & {
 	stop: AbortController | null
 	// The run now going: a job that gave way runs again, so its run ends long before the job does.
 	attempt: Promise<void> | null
+	// A paused run waits in line with its session open and its parts still held.
+	resume: (() => void) | null
 	lines: L[]
 	followers: Set<(line: L) => void>
 	ended: Promise<void>
@@ -83,6 +85,7 @@ export type QueueDeps<W, L> = {
 		signal: AbortSignal,
 		say: (line: L) => void,
 		acted: () => void,
+		yieldToReader: () => Promise<void>,
 	): Promise<Ran>
 	fresh(job: JobAsk<W>): Promise<boolean>
 	rankOf(job: JobAsk<W>): Exclude<Rank, 1>
@@ -92,7 +95,7 @@ export type QueueDeps<W, L> = {
 // The jobs that ended stay in the list for a while, so the page can say what ken did.
 const KEPT_ENDED = 20
 const GAVE_WAY = 'gave way to the reader'
-// A background run gives way to the reader only this soon after it started; later, the reader's job waits for it.
+// Only a run this young can be dropped outright. Older runs can pause between turns.
 const YIELD_WITHIN = 20_000
 // The estimate takes the median of the last runs of each kind.
 const KEPT_TIMES = 5
@@ -123,12 +126,12 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	// The waiting jobs in the order they will run.
 	function line(): Job<W, L>[] {
 		const ranked = jobs.filter((job) => job.state.kind === 'waiting').map((job) => ({ job, rank: rank(job) }))
-		ranked.sort(
-			(a, b) =>
-				a.rank - b.rank ||
-				b.job.bumped - a.job.bumped ||
-				(a.job.asked ? a.job.seq - b.job.seq : a.job.order - b.job.order || a.job.seq - b.job.seq),
-		)
+		ranked.sort((a, b) => {
+			if (a.job.asked || b.job.asked) return a.rank - b.rank || a.job.seq - b.job.seq
+			// Finish paused sessions before opening new ones.
+			if (Boolean(a.job.resume) !== Boolean(b.job.resume)) return a.job.resume ? -1 : 1
+			return a.rank - b.rank || b.job.bumped - a.job.bumped || a.job.order - b.job.order || a.job.seq - b.job.seq
+		})
 		return ranked.map(({ job }) => job)
 	}
 
@@ -191,21 +194,31 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 		for (const listener of listeners) listener(now)
 	}
 
+	function held(job: Job<W, L>) {
+		if (!job.holds?.length) return false
+		return jobs.some((other) => other !== job && other.stop && other.holds?.some((thing) => job.holds?.includes(thing)))
+	}
+
+	function readerWaiting() {
+		return jobs.some((job) => job.asked && job.state.kind === 'waiting' && !held(job))
+	}
+
 	// Starts the first jobs in line while a slot is free.
 	function pump() {
 		if (closed) return
 		for (const job of line()) {
 			if (running().length >= slots) break
-			const held = running().some((other) => other.holds?.some((thing) => job.holds?.includes(thing)))
-			if (!held) start(job)
+			if (held(job)) continue
+			if (job.resume) job.resume()
+			else start(job)
 		}
-		if (jobs.some((job) => job.asked && job.state.kind === 'waiting')) makeRoom()
+		if (readerWaiting()) makeRoom()
 		changed()
 	}
 
 	function start(job: Job<W, L>) {
 		const stop = new AbortController()
-		const startedAt = Date.now()
+		let startedAt = Date.now()
 		Object.assign(job, { state: { kind: 'running', startedAt, actions: 0 }, stop, lines: [] })
 		if (job.from === 'ken' || tried.has(job.key)) tried.set(job.key, revision)
 		const aborted = (): JobState =>
@@ -222,6 +235,25 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 				job.state = { ...job.state, actions: job.state.actions + 1 }
 			changed()
 		}
+		// Between model calls a run can lend its slot without losing the tools it already ran.
+		const yieldToReader = async () => {
+			const state = job.state
+			if (closed || job.asked || stop.signal.aborted || state.kind !== 'running' || !readerWaiting()) return
+			const pausedAt = Date.now()
+			await new Promise<void>((resolve) => {
+				const resume = () => {
+					stop.signal.removeEventListener('abort', resume)
+					job.resume = null
+					startedAt += Date.now() - pausedAt
+					job.state = { ...state, startedAt }
+					resolve()
+				}
+				job.state = { kind: 'waiting' }
+				job.resume = resume
+				stop.signal.addEventListener('abort', resume, { once: true })
+				pump()
+			})
+		}
 		job.attempt = (async () => {
 			let state: JobState
 			try {
@@ -229,7 +261,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 				if (stop.signal.aborted) state = aborted()
 				else if (made) state = { kind: 'done', skipped: true }
 				else {
-					const ran = await deps.run(job, stop.signal, say, acted)
+					const ran = await deps.run(job, stop.signal, say, acted, yieldToReader)
 					if (stop.signal.aborted) state = aborted()
 					else if (ran.kind === 'model-error') {
 						state = { kind: 'failed', why: ran.why }
@@ -332,6 +364,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 			seq: ++seq,
 			stop: null,
 			attempt: null,
+			resume: null,
 			lines: [],
 			followers: new Set(),
 			ended,
@@ -372,7 +405,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 		if (!job) return
 		// The reader said no to it, so ken does not queue it again by itself.
 		if (job.from === 'ken') tried.set(job.key, null)
-		if (job.state.kind === 'running') return job.stop?.abort('stopped')
+		if (job.stop) return job.stop.abort('stopped')
 		job.state = { kind: 'failed', why: STOPPED }
 		finish(job)
 		pump()
@@ -396,7 +429,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	async function close() {
 		closed = true
 		for (const timer of timers) clearTimeout(timer)
-		const ending = running().map((job) => {
+		const ending = jobs.map((job) => {
 			job.stop?.abort('stopped')
 			return job.attempt
 		})

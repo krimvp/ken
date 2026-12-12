@@ -10,7 +10,7 @@ import { gitRepository } from '../../src/repo/index.ts'
 import type { KenServer } from '../../src/server/index.ts'
 import { buildRepository } from '../fixtures/build-repository.ts'
 import { ask, json, openKen, readerHome } from '../fixtures/ken-server.ts'
-import { scriptedModel, type Turn } from '../fixtures/scripted-model.ts'
+import { scriptedModel, type Turn, toolResults } from '../fixtures/scripted-model.ts'
 
 const FILES = {
 	'src/cli/main.ts': "import { run } from '../core/run.ts'\nrun()\n",
@@ -83,9 +83,15 @@ const brief = (line: string, file: keyof typeof FILES, quoted: string, questions
 	},
 })
 
-test('on a first open the server itself starts naming the parts, as the first job the page can read, and goes on when the reader asks', async () => {
+test('ken starts naming parts on first open, answers a question between turns, then keeps what it read', async () => {
 	const { root } = fresh
-	const model = await scriptedModel([{ hang: () => {} }])
+	let release = () => {}
+	const held = new Promise<void>((resolve) => (release = resolve))
+	const model = await scriptedModel([
+		{ tool: 'ken__read_file', args: { path: 'src/core/run.ts' }, held },
+		{ text: 'It returns one.' },
+		{ text: 'I read the core.' },
+	])
 	const server = await openKen(root, homes[0] ?? '', model.baseUrl, BACKGROUND)
 	const [first] = await until(
 		async () => (await json(server, '/api/jobs', { looking: { brief: null, within: null } })).jobs as Job[],
@@ -100,27 +106,26 @@ test('on a first open the server itself starts naming the parts, as the first jo
 		(n) => n === 1,
 	)
 	assert.match(JSON.stringify(model.requests[0]?.messages), /Name the main parts of this project/)
-	const stop = new AbortController()
-	const url = new URL('/api/questions', server.url)
-	void fetch(url, {
-		method: 'POST',
-		headers: { origin: url.origin, 'content-type': 'application/json' },
-		body: JSON.stringify({ question: 'What does run do?' }),
-		signal: stop.signal,
-	}).catch(() => {})
+	const answer = ask(server, { question: 'What does run do?' })
 	const asked = await until(
 		async () => (await json(server, '/api/jobs', { looking: { brief: null, within: null } })).jobs as Job[],
 		(jobs) => jobs.some((job) => job.by === 'reader'),
 	)
-	stop.abort()
+	release()
 	assert.deepEqual(
 		asked.map((job) => [job.key.replace(/^ask:.*/, 'ask'), job.state.kind]),
 		[
 			['parts:', 'running'],
 			['ask', 'waiting'],
 		],
-		"the naming run goes on, and the reader's question runs next",
+		'the reader waits for the current model call',
 	)
+	assert.match(JSON.stringify(await answer), /It returns one\./)
+	await until(
+		() => model.requests.length,
+		(n) => n === 3,
+	)
+	assert.match(toolResults(model.requests[2])[0] ?? '', /return 1/)
 })
 
 test("ken explains each part by itself in tour order; a part the reader presses stops ken's run, goes first, and ken's run comes back after", async () => {

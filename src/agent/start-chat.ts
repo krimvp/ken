@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { createSession, type RunResult, type Session } from 'aigent'
-import type { Tool, ToolOutcome } from 'aigent/plugin'
+import { createSession, MAX_TIMEOUT_MS, type RunResult, type Session } from 'aigent'
+import type { Tool, ToolOutcome, TurnSnapshot } from 'aigent/plugin'
 import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
 import { fileRecordStore } from '../record/index.ts'
@@ -43,7 +43,13 @@ export type Chat = {
 	thread: string
 	// Several questions may run at once, each in a session of its own. Breaking out of the loop early stops the
 	// question. as says how it is asked: see Asking.
-	ask(question: string, signal?: AbortSignal, as?: Asking, savedId?: string): AsyncGenerator<ChatEvent>
+	ask(
+		question: string,
+		signal?: AbortSignal,
+		as?: Asking,
+		savedId?: string,
+		yieldToReader?: () => Promise<void>,
+	): AsyncGenerator<ChatEvent>
 	close(): Promise<void>
 }
 
@@ -129,7 +135,7 @@ export async function startChat(options: {
 	const chatId = randomUUID()
 	const thread = threadMemory(reader?.readSaved, reader?.memory !== undefined)
 	// A question's own session: a lens's tools and prompt, or every tool and the whole prompt.
-	const open = (as: Asking, run: Run) => {
+	const open = (as: Asking, run: Run, yieldToReader?: () => Promise<void>) => {
 		const lens = lensOf(as)
 		const elsewhere = elsewhereIn(run)
 		const round = () => run.round
@@ -176,6 +182,11 @@ export async function startChat(options: {
 					tools: tools.map((tool) => withTurnsLeft(tool, run)),
 					...(formats && { skills: formats.skills }),
 					hooks: {
+						...(yieldToReader && {
+							async onTurnEnd({ calls }: TurnSnapshot) {
+								if (calls.length > 0) await yieldToReader()
+							},
+						}),
 						beforeToolCall(call) {
 							return call.name === 'core__enable_plugin' && call.args.name === REVIEW
 								? { deny: 'ken opens the second look when it has checked the risks of a change.' }
@@ -188,6 +199,8 @@ export async function startChat(options: {
 			enabled: [PLUGIN],
 			toolMode: 'native',
 			maxTurns: STEPS.talk.turns,
+			// The default ten-second timeout would let a paused run resume while the reader still has its slot.
+			...(yieldToReader && { hookTimeoutMs: MAX_TIMEOUT_MS }),
 			maxToolResultChars: MAX_TOOL_RESULT_CHARS,
 			systemPrompt:
 				lens?.systemPrompt ?? systemPrompt(MEMORY_TOOLS.filter((name) => memory.some((tool) => tool.name === name))),
@@ -236,6 +249,7 @@ export async function startChat(options: {
 		signal?: AbortSignal,
 		as: Asking = { kind: 'question' },
 		savedId?: string,
+		yieldToReader?: () => Promise<void>,
 	): AsyncGenerator<ChatEvent> {
 		if (closed) {
 			yield { kind: 'error', message: 'This chat has closed.' }
@@ -243,7 +257,7 @@ export async function startChat(options: {
 		}
 		const events = eventQueue()
 		const run = freshRun(as, events.push)
-		const opening = open(as, run)
+		const opening = open(as, run, yieldToReader)
 		try {
 			yield* askIn(await opening, question, signal, as, run, events, savedId)
 		} finally {

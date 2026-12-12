@@ -144,7 +144,7 @@ export function questionDesk(
 	const { plan, chats } = jobs
 	const queue = jobQueue<Work, QuestionLine>({
 		parallel: jobs.parallel,
-		async run(job, signal, say, acted) {
+		async run(job, signal, say, acted, yieldToReader) {
 			const { work } = job
 			if (work.kind === 'note') {
 				say({ kind: 'saved', view: await writeNote(work, signal) })
@@ -157,7 +157,8 @@ export function questionDesk(
 				if (line.kind === 'tool') acted()
 				say(line)
 			}
-			const { ran, entry } = await run(chat, asked.text, signal, sent, asked.as)
+			const pause = work.layer !== null ? yieldToReader : undefined
+			const { ran, entry } = await run(chat, asked.text, signal, sent, asked.as, pause)
 			// A reader can join a run Ken already started. Check who asked when it finishes.
 			if (entry && (entry.outcome === 'answered' || job.asked)) {
 				if (!job.asked) entry.background = true
@@ -278,6 +279,7 @@ export function questionDesk(
 		stop: AbortSignal,
 		send: (line: QuestionLine) => void,
 		as?: Asking,
+		yieldToReader?: () => Promise<void>,
 	): Promise<{ ran: Ran; entry: HistoryEntry | null }> {
 		const after = as?.kind === 'question' ? as.after : undefined
 		const id = randomUUID()
@@ -292,7 +294,7 @@ export function questionDesk(
 		}
 		send({ kind: 'asked', question })
 		const events: ChatEvent[] = []
-		for await (const event of chat.ask(question, stop, as, id)) {
+		for await (const event of chat.ask(question, stop, as, id, yieldToReader)) {
 			events.push(event)
 			if (event.kind === 'item') send({ ...event, item: drawnItem(event.item) })
 			else if (event.kind === 'replied') {

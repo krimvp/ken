@@ -9,10 +9,12 @@ function harness(
 ) {
 	const started: string[] = []
 	const finishers = new Map<string, () => void>()
+	const turns = new Map<string, () => Promise<void>>()
 	const ended: JobView[] = []
 	const queue = jobQueue<null, string>({
 		parallel: options.parallel ?? 1,
-		async run(job, signal, say) {
+		async run(job, signal, say, _acted, yieldToReader) {
+			turns.set(job.key, yieldToReader)
 			started.push(job.key)
 			say(`${job.key} said`)
 			await new Promise<void>((resolve, reject) => {
@@ -41,7 +43,7 @@ function harness(
 		await settle()
 	}
 	const state = (key: string) => queue.view().find((job) => job.key === key)?.state.kind
-	return { queue, ask, started, finish, settle, state, ended }
+	return { queue, ask, started, finish, settle, state, ended, turns }
 }
 
 test('background jobs run one at a time in their order, and a job the reader looks at goes before the rest', async () => {
@@ -256,6 +258,25 @@ test('a background run that has gone on 20 seconds is not thrown away for the re
 	await flush()
 	assert.deepEqual([state('long'), state('asked'), started], ['running', 'waiting', ['long']])
 	assert.equal(queue.view().find((job) => job.key === 'asked')?.place, 1)
+})
+
+test('a paused run keeps its part until Stop, then the reader can take it', { timeout: 2000 }, async () => {
+	const { queue, ask, started, state, turns, settle, finish } = harness()
+	const holds = ['part::Core']
+	queue.want({ ...ask('core'), holds, yields: false }, 'ken')
+	await settle()
+	queue.want({ ...ask('tour'), holds }, 'reader')
+	queue.want(ask('question'), 'reader')
+	const paused = turns.get('core')?.()
+	assert.deepEqual(started, ['core', 'question'])
+	assert.equal(state('core'), 'waiting')
+	queue.stop('core')
+	await paused
+	await queue.settled()
+	assert.equal(state('core'), 'failed')
+	await finish('question')
+	assert.deepEqual(started, ['core', 'question', 'tour'])
+	await finish('tour')
 })
 
 test('the queue says when each waiting job starts and when all end, from how long the last runs of a kind took', async (t) => {
