@@ -14,6 +14,7 @@ export type Turn =
 	| { status: number; body?: string }
 
 export type ChatRequest = {
+	model: string
 	messages: { role: string; content: unknown }[]
 	tools: { function: { name: string; parameters: { properties: Record<string, unknown> } } }[]
 }

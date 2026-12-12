@@ -18,6 +18,7 @@ const FILES = {
 }
 const BACKGROUND = { KEN_BACKGROUND: 'on' }
 // Built here, so each folder goes only after the server that reads it has closed.
+const local = buildRepository([{ message: 'feat: run', files: FILES }])
 const fresh = buildRepository([{ message: 'feat: start', files: FILES }])
 const namedRepo = buildRepository([{ message: 'feat: start', files: FILES }])
 const asking = buildRepository([{ message: 'feat: start', files: FILES }])
@@ -83,7 +84,9 @@ const brief = (line: string, file: keyof typeof FILES, quoted: string, questions
 	},
 })
 
-test('ken starts naming parts on first open, answers a question between turns, then keeps what it read', async () => {
+test('ken starts naming parts on first open, answers a question between turns, then keeps what it read', async (t) => {
+	let now = 0
+	t.mock.method(performance, 'now', () => now)
 	const { root } = fresh
 	let release = () => {}
 	const held = new Promise<void>((resolve) => (release = resolve))
@@ -111,6 +114,7 @@ test('ken starts naming parts on first open, answers a question between turns, t
 		async () => (await json(server, '/api/jobs', { looking: { brief: null, within: null } })).jobs as Job[],
 		(jobs) => jobs.some((job) => job.by === 'reader'),
 	)
+	now += 2450
 	release()
 	assert.deepEqual(
 		asked.map((job) => [job.key.replace(/^ask:.*/, 'ask'), job.state.kind]),
@@ -120,7 +124,11 @@ test('ken starts naming parts on first open, answers a question between turns, t
 		],
 		'the reader waits for the current model call',
 	)
-	assert.match(JSON.stringify(await answer), /It returns one\./)
+	const lines = await answer
+	assert.match(JSON.stringify(lines), /It returns one\./)
+	assert.equal(lines.find((line) => line.kind === 'usage')?.firstAnswerMs, 2450, 'the wait includes time in the queue')
+	const saved = await json(server, `/api/questions/${lines.at(-1).view.entry.id}`)
+	assert.equal(saved.entry.usage.firstAnswerMs, 2450)
 	await until(
 		() => model.requests.length,
 		(n) => n === 3,
@@ -329,5 +337,26 @@ test('a run ken started that the reader stopped goes back in line when they pres
 	assert.equal(stopped?.reason, 'You stopped it.')
 	const again = await core({ again: 'explain:part::Core' })
 	assert.equal(again?.state.kind, 'waiting', 'Start again put it back in line')
+	await server.close()
+})
+
+test('a saved definition needs no free model slot', { timeout: 5000 }, async () => {
+	const { root, hashes } = local
+	const record = fileRecordStore(root, gitRepository(root))
+	const quotes = [{ path: 'src/core/run.ts', commit: hashes[0] ?? '', text: '\treturn 1' }]
+	const added = await record.append([{ kind: 'topic', name: 'Core', quotes }], 'project')
+	assert.ok(added.kind === 'appended' && added.entries[0])
+	const text = 'Core returns one.'
+	const note = await record.append([{ kind: 'note', topic: added.entries[0].entry.id, text }], 'project')
+	assert.equal(note.kind, 'appended')
+	const model = await scriptedModel([{ hang: () => {} }])
+	const server = await openKen(root, readerHome(), model.baseUrl, BACKGROUND)
+	await until(
+		() => model.requests.length,
+		(n) => n === 1,
+	)
+	const lines = await ask(server, { question: 'What is Core?' })
+	assert.equal(lines.at(-1)?.view.entry.reply.items[0].card.claim.text, text)
+	assert.equal(model.requests.length, 1)
 	await server.close()
 })

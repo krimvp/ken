@@ -33,7 +33,7 @@ import { freshShell, shellActions } from './shell/shell-actions.js'
 import { checksHtml, quoteCardHtml } from './views/checks.js'
 import { decisionsViewHtml } from './views/decisions.js'
 import { elementKey } from './views/diagram.js'
-import { count, duration, esc, focusLabel, prose, RUN_COST, short, when } from './views/format.js'
+import { ASK_COST, count, duration, esc, focusLabel, prose, short, when } from './views/format.js'
 import { changedLine, changedTopics, lensHtml } from './views/map.js'
 import { changedParts, openCount, openViewHtml } from './views/open.js'
 import { cardsOf, isMoved, itemsOf, knowPartHtml, LEGEND, replyHtml, stepCardsHtml } from './views/reply.js'
@@ -203,6 +203,9 @@ function addEvent(q, event) {
 			q.typing = ''
 			q.steps.push(event.step)
 			break
+		case 'preview':
+			q.preview = event.item.card.claim
+			break
 		case 'item':
 			q.typing = ''
 			q.reply ??= { items: [], change: null, topics: [] }
@@ -214,7 +217,7 @@ function addEvent(q, event) {
 			q.liveChange = { base: event.base, head: event.head, commits: event.commits }
 			break
 		case 'waiting':
-			q.steps.push({ kind: 'text', text: 'ken is finishing another run. Your question starts when it ends.' })
+			q.steps.push({ kind: 'text', text: 'Your question is in line for the next available model call.' })
 			break
 		case 'asked':
 			q.question = event.question
@@ -552,7 +555,10 @@ function runLine(q, t, ui) {
 	const back = q.steps.filter((step) => step.kind === 'sent-back').length
 	const open = ui.openSteps.has(t)
 	const parts = []
-	if (q.usage && q.steps.length > 0) parts.push(duration(q.usage.seconds))
+	if (q.usage?.firstAnswerMs !== undefined) {
+		const ms = q.usage.firstAnswerMs
+		parts.push(`First result in ${ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`}`)
+	} else if (q.usage && q.steps.length > 0) parts.push(duration(q.usage.seconds))
 	if (back > 0) parts.push(`ken sent back ${count(back, 'card', 'cards')}`)
 
 	if (q.steps.length > 0) {
@@ -576,8 +582,12 @@ function turnHtml(q, t, ui) {
 	if (q.reply) {
 		const reply = replyHtml(q, t, ui, { running: state.running !== null, inThread: true, text: state.shell.prefs.text })
 		body = `${q.live ? '' : runLine(q, t, ui)}${q.outcome === 'partial' || q.outcome === 'unverified' ? endedHtml(q, t) : ''}${reply}${working}`
-	} else if (q.live) body = working
-	else body = runLine(q, t, ui) + endedHtml(q, t)
+	} else if (q.live) {
+		const preview = q.preview
+			? `<div class="words" role="status"><p class="small muted">From the project record</p><p>${prose(q.preview.text)}</p></div>`
+			: ''
+		body = preview + working
+	} else body = runLine(q, t, ui) + endedHtml(q, t)
 	return `<article class="turn" id="turn-${t}">
 		<p class="asked">${q.background || q.about ? 'ken prepared this' : 'You asked'} ${when(q.askedAt)}<span class="described-note">What ken checked for this reply is on the right.</span></p>
 		${parent ? `<p class="small muted">In reply to <a href="${esc(replyAddress(parent.id))}">${esc(firstLine(parent.question))}</a></p>` : ''}
@@ -1468,7 +1478,7 @@ function resizeBox() {
 	if (box.value !== '') box.style.height = `${box.scrollHeight + 2}px`
 }
 
-$('#composer-cost').textContent = RUN_COST
+$('#composer-cost').textContent = ASK_COST
 $('#ask').addEventListener('submit', (event) => {
 	event.preventDefault()
 	void send({ question: $('#question').value, after: state.replyTo?.id ?? state.replyTo })

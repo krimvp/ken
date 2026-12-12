@@ -4,7 +4,7 @@ import type { ChatEvent, Outcome, QuestionFocus, Reply, Step } from '../agent/in
 import type { About } from '../live/index.ts'
 import type { EntryId } from '../record/index.ts'
 
-export type Usage = { inputTokens: number; outputTokens: number; seconds: number }
+export type Usage = { inputTokens: number; outputTokens: number; seconds: number; firstAnswerMs?: number }
 
 // recorded names the project record entries the reply added; the record holds them, the history only points at them.
 type BriefRetry =
@@ -78,6 +78,7 @@ export function entryFrom(asked: Asked, events: ChatEvent[], stopped: boolean): 
 				break
 			case 'usage':
 				usage = { inputTokens: event.inputTokens, outputTokens: event.outputTokens, seconds: event.seconds }
+				if (event.firstAnswerMs !== undefined) usage.firstAnswerMs = event.firstAnswerMs
 				break
 			case 'done':
 				if (event.outcome !== 'answered' && event.outcome !== 'unverified' && event.outcome !== 'partial')
@@ -90,6 +91,7 @@ export function entryFrom(asked: Asked, events: ChatEvent[], stopped: boolean): 
 				ending = stopped ? { outcome: 'stopped' } : { outcome: 'error', error: event.message }
 				break
 			case 'text':
+			case 'preview':
 			case 'item':
 			case 'change':
 				break

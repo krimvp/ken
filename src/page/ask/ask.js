@@ -3,7 +3,7 @@
 // here opens as a thread with the cards ken checked, as every question does. A question of the reader's that is still
 // running shows under the box.
 import { icon } from '../shell/icons.js'
-import { esc, prose, RUN_COST, when } from '../views/format.js'
+import { ASK_COST, esc, prose, when } from '../views/format.js'
 import { lensHtml } from '../views/map.js'
 
 const SUGGESTED = 4
@@ -61,7 +61,7 @@ export function askDrawerHtml(ask, env, briefOf) {
 			: ''
 	const model =
 		env.model?.kind === 'ok'
-			? `<p class="k-muted">The code ken reads for a reply goes to its model, <code>${esc(env.model.name)}</code>.</p>`
+			? `<p class="k-muted">ken can send code to <code>${esc(env.model.name)}</code>${env.model.fastModel ? ` or, for simple questions, <code>${esc(env.model.fastModel)}</code>` : ''}.</p>`
 			: ''
 	const lenses =
 		env.model?.kind === 'ok'
@@ -74,7 +74,7 @@ export function askDrawerHtml(ask, env, briefOf) {
 				<label class="${ask.about?.focus || ask.about?.after ? 'k-source-question' : 'k-eyebrow'}" for="ask-text">${ask.about?.after ? `Follow up on "${esc(ask.about.name)}"` : ask.about ? `Your question about ${esc(ask.about.name)}` : 'Your question'}</label>
 				${ask.about ? '<button class="k-link k-ask-earlier" type="button" data-act="ask-anything" data-key="ask-anything">Ask about something else</button>' : ''}
 				<textarea id="ask-text" name="text" maxlength="4000" data-key="ask-text" rows="3" placeholder="Ask what changed, why, or how a part works">${esc(ask.text)}</textarea>
-				<button class="k-btn is-big k-run-btn" type="submit" data-key="ask-send"${env.off ? ' disabled' : ''}><span>Send the question</span><small>${RUN_COST}</small></button>
+				<button class="k-btn is-big k-run-btn" type="submit" data-key="ask-send"${env.off ? ' disabled' : ''}><span>Send the question</span><small>${ASK_COST}</small></button>
 				${env.off ? `<p class="k-muted">${esc(env.off)}</p>` : ''}
 				${model}
 			</form>

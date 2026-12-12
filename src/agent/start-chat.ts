@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createSession, MAX_TIMEOUT_MS, type RunResult, type Session } from 'aigent'
+import { createSession, MAX_TIMEOUT_MS, type RunResult, type SessionEvent } from 'aigent'
 import type { Tool, ToolOutcome, TurnSnapshot } from 'aigent/plugin'
 import { followedNames, usedElsewhere } from '../checks/index.ts'
 import { LIST_SAID, type ReaderNotes, type ReaderPrefs, type UnderstandingMap } from '../map/index.ts'
@@ -11,7 +11,7 @@ import type { ChatEvent, Cost } from './chat-event.ts'
 import { briefParts, forRecord, lensOf, readLimit } from './lens/lens.ts'
 import { plainFacts } from './lens/plain-facts.ts'
 import { sourceUses } from './lens/source-uses.ts'
-import type { ModelConfig } from './model-config.ts'
+import { type ModelConfig, modelForQuestion } from './model-config.ts'
 import { readerIndex } from './reader-index.ts'
 import { quotesOf, unverifiedSource } from './reply/check-card.ts'
 import { fileTurn, onlyToolRequests } from './reply/file-turn.ts'
@@ -36,6 +36,15 @@ import { explorationTools } from './tools/exploration-tools.ts'
 import { MEMORY_TOOLS, type Memory, memoryTools, readerPartText, recordIndex } from './tools/memory-tool.ts'
 import { rememberTool } from './tools/remember-tool.ts'
 import { sessionTools } from './tools/session-tools.ts'
+import { type TopicAnswer, topicAnswer } from './topic-answer.ts'
+
+// The server checks for a note before joining the model queue. A null result means it found none.
+type Schedule = {
+	yieldToReader?: (() => Promise<void>) | undefined
+	queuedAt?: number | undefined
+	checked?: TopicAnswer | null | undefined
+	previewMs?: number | undefined
+}
 
 export type Chat = {
 	root: string
@@ -48,7 +57,7 @@ export type Chat = {
 		signal?: AbortSignal,
 		as?: Asking,
 		savedId?: string,
-		yieldToReader?: () => Promise<void>,
+		schedule?: Schedule,
 	): AsyncGenerator<ChatEvent>
 	close(): Promise<void>
 }
@@ -135,7 +144,7 @@ export async function startChat(options: {
 	const chatId = randomUUID()
 	const thread = threadMemory(reader?.readSaved, reader?.memory !== undefined)
 	// A question's own session: a lens's tools and prompt, or every tool and the whole prompt.
-	const open = (as: Asking, run: Run, yieldToReader?: () => Promise<void>) => {
+	const open = (as: Asking, run: Run, selected = model, yieldToReader?: () => Promise<void>) => {
 		const lens = lensOf(as)
 		const elsewhere = elsewhereIn(run)
 		const round = () => run.round
@@ -174,7 +183,7 @@ export async function startChat(options: {
 					]
 				: []
 		return createSession({
-			model: { kind: 'openai-compatible', baseUrl, id: model, apiKeyEnv },
+			model: { kind: 'openai-compatible', baseUrl, id: selected, apiKeyEnv },
 			plugins: [
 				{
 					name: PLUGIN,
@@ -249,31 +258,18 @@ export async function startChat(options: {
 		signal?: AbortSignal,
 		as: Asking = { kind: 'question' },
 		savedId?: string,
-		yieldToReader?: () => Promise<void>,
+		schedule?: Schedule,
 	): AsyncGenerator<ChatEvent> {
 		if (closed) {
 			yield { kind: 'error', message: 'This chat has closed.' }
 			return
 		}
+		const askedAt = schedule?.queuedAt ?? performance.now()
+		let firstAnswerMs = schedule?.previewMs
 		const events = eventQueue()
 		const run = freshRun(as, events.push)
-		const opening = open(as, run, yieldToReader)
-		try {
-			yield* askIn(await opening, question, signal, as, run, events, savedId)
-		} finally {
-			await opening.then((session) => session.close())
-		}
-	}
-
-	async function* askIn(
-		session: Session,
-		question: string,
-		signal: AbortSignal | undefined,
-		as: Asking,
-		run: Run,
-		events: ReturnType<typeof eventQueue>,
-		savedId?: string,
-	): AsyncGenerator<ChatEvent> {
+		const selected = options.thread === false ? model : modelForQuestion(options.model, question, as)
+		let session = await open(as, run, selected, schedule?.yieldToReader)
 		const current = run.round
 		let questionFocus = as.kind === 'question' ? as.focus : undefined
 		const wanted =
@@ -309,7 +305,9 @@ export async function startChat(options: {
 			events.push({ kind: 'item', item: words })
 		}
 		let proposedOnly = false
-		const unsubscribe = session.subscribe((event) => {
+		let startedReply = false
+		const observe = (event: SessionEvent) => {
+			if (event.type === 'text' || event.type === 'tool_start') startedReply = true
 			if (event.type === 'text' && !wantsBrief) events.push({ kind: 'text', delta: event.delta })
 			if (event.type === 'tool_start' || event.type === 'tool_end') {
 				const call = event.type === 'tool_start' ? event.call : event.result.call
@@ -374,7 +372,8 @@ export async function startChat(options: {
 				tokens.input += event.record.input + event.record.cacheRead + event.record.cacheWrite
 				tokens.output += event.record.output
 			}
-		})
+		}
+		let unsubscribe = session.subscribe(observe)
 		const started = performance.now()
 		const prompt = async (text: string, maxTurns = STEPS[current.step].turns): Promise<RunResult> =>
 			await session
@@ -384,6 +383,24 @@ export async function startChat(options: {
 					stopAfter: () => endedOnShow,
 				})
 				.catch((error: unknown): RunResult => ({ stop: 'error', message: String(error), turns: 0 }))
+		const askModel = async (text: string) => {
+			const result = await prompt(text)
+			// Retry a rejected fast model only before it wrote anything or ran a tool.
+			if (
+				selected === model ||
+				result.stop !== 'error' ||
+				startedReply ||
+				requestSignal.aborted ||
+				![400, 404, 422].includes(result.status ?? 0)
+			)
+				return result
+			unsubscribe()
+			await session.close()
+			session = await open(as, run)
+			unsubscribe = session.subscribe(observe)
+			run.turnsEnded = 0
+			return await prompt(text)
+		}
 		const talk = async () => {
 			if (as.kind === 'change') events.push(await changeNamed(repo, as.range, signal))
 			const lens = lensOf(as)
@@ -402,12 +419,18 @@ export async function startChat(options: {
 								events.push({ kind: 'focus', focus })
 							},
 							signal,
+							schedule?.checked,
 						)
 			const earlier =
 				as.kind === 'question' && as.after !== undefined ? (as.after?.opening ?? '') : followUp ? thread.recent() : ''
 			if (earlier !== '') run.readerWords = true
 			const facts = lens ? await briefFacts(as, signal) : ''
-			let result = await prompt(`${opening}${earlier}The question: ${question}${facts}`)
+			let result: RunResult
+			if (typeof opening === 'string') result = await askModel(`${opening}${earlier}The question: ${question}${facts}`)
+			else {
+				file([opening])
+				result = { stop: 'done', text: '', turns: 0 }
+			}
 			if (
 				wantsBrief &&
 				result.stop === 'done' &&
@@ -500,11 +523,17 @@ export async function startChat(options: {
 			})
 			.finally(() => events.close())
 		try {
-			yield* events.drain()
+			for await (const event of events.drain()) {
+				if (as.kind === 'question' && (event.kind === 'item' || event.kind === 'preview'))
+					firstAnswerMs ??= Math.round(performance.now() - askedAt)
+				if (event.kind === 'usage' && firstAnswerMs !== undefined) event.firstAnswerMs = firstAnswerMs
+				yield event
+			}
 		} finally {
 			unsubscribe()
 			stop.abort()
 			await talking
+			await session.close()
 		}
 	}
 
@@ -516,7 +545,9 @@ export async function startChat(options: {
 		run: Run,
 		found: (focus: QuestionFocus) => void,
 		signal?: AbortSignal,
-	): Promise<string> {
+		checked?: TopicAnswer | null,
+	): Promise<string | Item> {
+		if (checked?.complete) return checked.item
 		const record = await store.read()
 		if (forRecord(as)) return `${(await recordIndex(record, question, as, repo, signal)).text}\n\n`
 		const asked = question.split(`\n${LIST_SAID}`, 1)[0] ?? ''
@@ -524,6 +555,20 @@ export async function startChat(options: {
 		if (as.kind === 'question' && !focus) {
 			focus = await sourceInQuestion(repo, asked, signal)
 			if (focus) found(focus)
+		}
+		if (
+			checked === undefined &&
+			as.kind === 'question' &&
+			!focus &&
+			!as.after &&
+			options.thread !== false &&
+			asked === question
+		) {
+			const known = await topicAnswer(repo, record, asked, signal)
+			if (known && !signal?.aborted) {
+				if (known.complete) return known.item
+				run.round.emit({ kind: 'preview', item: known.item })
+			}
 		}
 		const source = focus && 'path' in focus ? focus : undefined
 		const [index, at] = await Promise.all([

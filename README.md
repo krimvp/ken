@@ -93,12 +93,18 @@ KEN_BASE_URL=https://ollama.com/v1    # its OpenAI-compatible endpoint
 KEN_API_KEY_ENV=OLLAMA_API_KEY        # the name of the variable that holds the key
 ```
 
+To use a faster or cheaper model for greetings, simple definitions and requests for simpler wording, set `KEN_FAST_MODEL` to a model id your endpoint serves. Both models use the same address and key. ken uses the wording of a question to pick the model. It keeps source selections, change reviews, background work and questions it recognizes as investigations on `KEN_MODEL`. If the endpoint rejects the fast model with 400, 404 or 422 before any output or tool call, ken tries the main model once. Leave the variable unset to use one model. Passing a model, endpoint or key flag also selects one model for that run.
+
 Then, from this checkout, open the page, chat about the repository in the current folder, or ask one question:
 
 ```sh
 npm run ken -- chat
 npm run ken -- ask "What did this branch do?" --repo ../my-project --json
 ```
+
+Ask "What is Queue?" with the name of a topic in the project record. If one topic matches and every quoted line still checks out at `HEAD`, ken can answer from its saved note without waiting for a model slot or spending tokens. The check covers the quotes. The explanation is still an inference. Ask "How does Queue work?" to see the note while ken investigates. Only the full reply stays in the history.
+
+The page and terminal show how soon the first result arrived. In `ask --json` and saved answers, `usage.firstAnswerMs` measures milliseconds to the first saved note or reply item, including time in the page queue. Working text and tool calls do not count. Aim for under five seconds on simple questions. A cold project or a slow endpoint can take longer.
 
 In a question, name one source location such as `src/retry.ts:42` or `src/retry.ts:42-50`. ken starts with a preview of those lines at `HEAD`. A selection on the page takes priority and keeps its own revision. If you name several locations, ken leaves the comparison to the model.
 

@@ -32,7 +32,8 @@ function askedForDetail(q) {
 }
 
 export function foldedTopics(q, ui) {
-	if (askedForDetail(q)) return new Set()
+	// A checked note can be the whole answer. Folding it would leave the question blank.
+	if (askedForDetail(q) || q.reply?.items.length === 1) return new Set()
 	return new Set(
 		(q.topics ?? []).filter((t) => t.kind === 'unchanged' && !ui.unfolded.has(t.topic)).map((t) => t.topic),
 	)

@@ -42,6 +42,10 @@ export async function printQuestion(
 						line(paint('yellow', `    - ${problem.replaceAll('\n', '\n      ')}`))
 				} else if (event.step.kind === 'text') line(paint('dim', `  ${event.step.text.replaceAll('\n', '\n  ')}`))
 				break
+			case 'preview':
+				line(paint('dim', 'From the project record while ken checks the details'))
+				line(formatItem(event.item, paint))
+				break
 			case 'item':
 				line(`\n${briefs.format(event.item)}`)
 				break
@@ -55,7 +59,8 @@ export async function printQuestion(
 				break
 			case 'usage': {
 				const look = event.secondLook ? `, of which the second look at risks took ${costLine(event.secondLook)}` : ''
-				line(paint('dim', `\n${costLine(event)}${look}`))
+				const first = event.firstAnswerMs === undefined ? '' : `, first result in ${event.firstAnswerMs} ms`
+				line(paint('dim', `\n${costLine(event)}${look}${first}`))
 				break
 			}
 			case 'focus':

@@ -18,6 +18,8 @@ export type Cost = { inputTokens: number; outputTokens: number; seconds: number 
 
 export type ChatEvent =
 	| { kind: 'focus'; focus: QuestionFocus }
+	// A checked note to read while the model works. Only the reply goes into history.
+	| { kind: 'preview'; item: Item }
 	// Live only: the model's text as it types. When its turn ends, ken files that text as a step or as words of the reply.
 	| { kind: 'text'; delta: string }
 	// step is the call as one plain sentence for the reader, such as "Read `src/cli.ts`, lines 100 to 180".
@@ -30,7 +32,7 @@ export type ChatEvent =
 	// recorded holds the entries the reply added to the project record; an entry already there is not repeated.
 	| { kind: 'replied'; reply: Reply; recorded: RecordEntry[] }
 	// The whole question's cost. secondLook is the part the second look at risks took, null when it did not run.
-	| ({ kind: 'usage'; secondLook: Cost | null } & Cost)
+	| ({ kind: 'usage'; secondLook: Cost | null; firstAnswerMs?: number } & Cost)
 	| { kind: 'done'; outcome: Outcome }
 	// model is true when the model refused or failed the request, so asking again later may work.
 	| { kind: 'error'; message: string; model?: true }

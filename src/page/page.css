@@ -192,7 +192,7 @@ button {
    the box's height, which grows with the question. */
 html {
 	scroll-padding-top: calc(var(--top) + var(--space-2));
-	scroll-padding-bottom: calc(var(--composer, 6rem) + var(--space-2));
+	scroll-padding-bottom: calc(var(--composer, 6rem) + var(--k-foot, 0px) + var(--space-2));
 }
 
 .muted {
@@ -315,7 +315,7 @@ html {
 /* The question box, pinned under the thread. Text scrolls under its solid bar, which no fade makes look half there. */
 .composer {
 	position: sticky;
-	bottom: 0;
+	bottom: var(--k-foot, 0px);
 	/* Above a picture's boxes and arrow labels, which a thread scrolls under the box. */
 	z-index: 3;
 	padding: var(--space-3) 0;
@@ -882,6 +882,7 @@ span.label-from-the-session {
 }
 
 .q-there {
+	grid-column: 1 / -1;
 	color: var(--color-note);
 }
 

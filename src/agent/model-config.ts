@@ -1,7 +1,9 @@
 // ken sends the project's code to the model's provider, so it has no default model (plan, "Default chat model"). The
 // person names the model, its OpenAI-compatible endpoint, and the variable that holds the key. Flags win over KEN_*.
 
-export type ModelConfig = { model: string; baseUrl: string; apiKeyEnv: string }
+import type { Asking } from './reply/show-tool.ts'
+
+export type ModelConfig = { model: string; fastModel?: string; baseUrl: string; apiKeyEnv: string }
 
 export type ModelFlags = { model?: string | undefined; baseUrl?: string | undefined; apiKeyEnv?: string | undefined }
 
@@ -78,5 +80,39 @@ export function readModelConfig(
 			missing: [],
 		}
 	}
-	return { kind: 'ok', config: { model, baseUrl, apiKeyEnv } }
+	// A flag may select a different provider or pin one model for this run.
+	const fastModel = flags.model || flags.baseUrl || flags.apiKeyEnv ? undefined : env.KEN_FAST_MODEL?.trim()
+	return { kind: 'ok', config: { model, baseUrl, apiKeyEnv, ...(fastModel && { fastModel }) } }
+}
+
+// Only send a single, recognizable request to the fast model. A short question can still need a full investigation.
+export function modelForQuestion(config: ModelConfig, question: string, as: Asking): string {
+	const { model, fastModel } = config
+	if (!fastModel || as.kind !== 'question' || as.focus) return model
+	const text = question
+		.trim()
+		.replace(/[?.!]$/, '')
+		.toLowerCase()
+	if (/^(?:hello|hi|hey|thanks|thank you|are you there)$/.test(text)) return fastModel
+	if (
+		/^(?:can you )?(?:say|explain|put|make) (?:it|that|this) (?:simpler|more simply|in (?:simple terms|plain english|one sentence))$/.test(
+			text,
+		)
+	)
+		return fastModel
+	if (as.after) return model
+	const topic =
+		/^(?:what is|what's|what are|define|explain|briefly explain) (.+)$/.exec(text)?.[1] ??
+		/^what does (.+) (?:mean|stand for)$/.exec(text)?.[1]
+	if (!topic || !/^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*){0,4}$/.test(topic)) return model
+	if (/\b(?:and|or|then|also|why|how|where|when|who|which|our|my|this|that|here|vs|versus)\b/.test(topic)) return model
+	if (/\b(?:caus\w*|timeouts?|outages?|incidents?|crash\w*|regressions?|slow\w*|leaks?|vulnerabilit\w*)\b/.test(topic))
+		return model
+	if (
+		/\b(?:code|files?|source|functions?|changes?|changed|commits?|diff|history|risks?|bugs?|errors?|debug|fail\w*|broken|security|review)\b/.test(
+			topic,
+		)
+	)
+		return model
+	return fastModel
 }

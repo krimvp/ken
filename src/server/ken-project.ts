@@ -41,7 +41,7 @@ export type KenProject = {
 	prefs: ReaderPrefs
 	layout: LayoutSources
 	concepts: ReturnType<typeof conceptReads>
-	model: { kind: 'ok'; chat: Chat; name: string } | ModelUnset
+	model: { kind: 'ok'; chat: Chat; name: string; fastModel?: string } | ModelUnset
 	desk: ReturnType<typeof questionDesk>
 	live: LiveRunner | null
 	close(): Promise<void>
@@ -101,7 +101,8 @@ export async function openProject(options: {
 		if (started.kind !== 'ok') return { kind: 'refused', message: started.message }
 		if (forNotes.kind !== 'ok') return { kind: 'refused', message: forNotes.message }
 		if (own.kind !== 'ok') return { kind: 'refused', message: own.message }
-		model = { kind: 'ok', chat: started.chat, name: config.config.model }
+		const { model: name, fastModel } = config.config
+		model = { kind: 'ok', chat: started.chat, name, ...(fastModel && { fastModel }) }
 		notes = forNotes.chat
 		chats = { reader: started.chat, ken: own.chat }
 	} else {

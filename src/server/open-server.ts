@@ -121,7 +121,7 @@ export async function openServer(options: {
 			// thread is the chat a question asked now joins, so the page shows it in the thread it belongs to.
 			const state =
 				model.kind === 'ok'
-					? { kind: 'ok', name: model.name, thread: model.chat.thread }
+					? { kind: 'ok', name: model.name, fastModel: model.fastModel, thread: model.chat.thread }
 					: { kind: 'unset', message: model.message, missing: model.missing, example: MODEL_EXAMPLE }
 			// parts are the top level's parts in order with their paths, so the page colours each part, and the things in
 			// it, from its first paint. named says ken's model named them, so the first visit can offer a tour. readMs is how

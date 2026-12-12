@@ -20,6 +20,8 @@ export type JobAsk<W> = {
 	title: string
 	order: number
 	yields: boolean
+	// A reply already checked against git needs no model slot.
+	local?: boolean
 	holds?: string[]
 	work: W
 }
@@ -122,6 +124,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	const rank = (job: Job<W, L>): Rank => (job.asked ? 1 : deps.rankOf(job))
 	const live = (job: Job<W, L>) => job.state.kind === 'waiting' || job.state.kind === 'running'
 	const running = () => jobs.filter((job) => job.state.kind === 'running')
+	const usingModel = () => running().filter((job) => !job.local)
 
 	// The waiting jobs in the order they will run.
 	function line(): Job<W, L>[] {
@@ -146,7 +149,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	// that has gone on past the guess of its kind ends at a time ken cannot tell, and so does all that waits on it.
 	function estimate(): { startsIn: Map<Job<W, L>, number>; seconds: number | null } {
 		const now = Date.now()
-		const free = running().map((job) => {
+		const free = usingModel().map((job) => {
 			if (job.state.kind !== 'running') return 0
 			const rest = guess(job.kind) - (now - job.state.startedAt) / 1000
 			return rest > 0 ? rest : Number.POSITIVE_INFINITY
@@ -206,9 +209,11 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	// Starts the first jobs in line while a slot is free.
 	function pump() {
 		if (closed) return
+		let free = slots - usingModel().length
 		for (const job of line()) {
-			if (running().length >= slots) break
+			if (!job.local && free <= 0) continue
 			if (held(job)) continue
+			if (!job.local) free--
 			if (job.resume) job.resume()
 			else start(job)
 		}
@@ -265,12 +270,14 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 					if (stop.signal.aborted) state = aborted()
 					else if (ran.kind === 'model-error') {
 						state = { kind: 'failed', why: ran.why }
-						slots = Math.max(1, running().filter((each) => each !== job).length)
+						slots = Math.max(1, usingModel().filter((each) => each !== job).length)
 						if (!job.asked) retryLater(job)
 					} else {
 						refused.delete(job.key)
-						const times = [...(took.get(job.kind) ?? []), (Date.now() - startedAt) / 1000]
-						took.set(job.kind, times.slice(-KEPT_TIMES))
+						if (!job.local) {
+							const times = [...(took.get(job.kind) ?? []), (Date.now() - startedAt) / 1000]
+							took.set(job.kind, times.slice(-KEPT_TIMES))
+						}
 						state = { kind: 'done', skipped: false }
 					}
 				}
@@ -314,7 +321,7 @@ export function jobQueue<W, L>(deps: QueueDeps<W, L>) {
 	// A reader's job finds no free slot: the background job furthest from what the reader looks at gives way, and runs
 	// again later from the head of its rank. One that has run a while is not thrown away: the reader's job runs next.
 	function makeRoom() {
-		const busy = running()
+		const busy = usingModel()
 		if (busy.length < slots || busy.some((job) => job.stop?.signal.aborted)) return
 		const now = Date.now()
 		const young = (job: Job<W, L>) => job.state.kind === 'running' && now - job.state.startedAt < YIELD_WITHIN

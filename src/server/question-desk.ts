@@ -10,6 +10,8 @@ import {
 	type Item,
 	type Reply,
 	savedOpening,
+	type TopicAnswer,
+	topicAnswer,
 	WANTS,
 	type Want,
 } from '../agent/index.ts'
@@ -123,7 +125,7 @@ export type QuestionLine =
 type Work =
 	| { kind: 'ask'; body: unknown; asked: Asked | null; chat: 'reader' | 'ken'; layer: Layer | null }
 	| { kind: 'note'; chat: Chat; about: About; question: string }
-type Asked = { text: string; as?: Asking }
+type Asked = { text: string; as?: Asking; queuedAt?: number; checked?: TopicAnswer | null; previewMs?: number }
 
 // The chats jobs run in: the reader's own, and ken's for what it fills by itself, so the reader's thread holds only
 // what they asked. null without a model.
@@ -158,7 +160,7 @@ export function questionDesk(
 				say(line)
 			}
 			const pause = work.layer !== null ? yieldToReader : undefined
-			const { ran, entry } = await run(chat, asked.text, signal, sent, asked.as, pause)
+			const { ran, entry } = await run(chat, asked, signal, sent, pause)
 			// A reader can join a run Ken already started. Check who asked when it finishes.
 			if (entry && (entry.outcome === 'answered' || job.asked)) {
 				if (!job.asked) entry.background = true
@@ -183,7 +185,7 @@ export function questionDesk(
 		},
 	})
 	// The text of each question the reader sent that waits or runs, so a page opened again can show it before it starts.
-	const questions = new Map<string, string>()
+	const questions = new Map<string, Asked>()
 
 	// Wants each job whose thing is missing. A job that waits or runs is that job, so this may run any number of times.
 	let filling: Promise<void> = Promise.resolve()
@@ -235,7 +237,23 @@ export function questionDesk(
 		const kind = String(fieldOf(lens, 'kind') ?? 'question')
 		const concept = fieldOf(lens, 'concept') ?? null
 		const title = titleOf(lens, asked.text.split('\n')[0] ?? '')
-		const work = { kind: 'ask' as const, body, asked, chat: 'reader' as const, layer: null }
+		// Check local evidence before taking a slot, even if a model call is still in flight.
+		const request = lens === undefined ? { ...asked, queuedAt: performance.now() } : asked
+		if (
+			request.queuedAt !== undefined &&
+			(!asked.as || (asked.as.kind === 'question' && !asked.as.focus && !asked.as.after))
+		) {
+			request.checked = await topicAnswer(repo, record, asked.text)
+			if (request.checked && !request.checked.complete)
+				request.previewMs = Math.round(performance.now() - request.queuedAt)
+		}
+		const work = {
+			kind: 'ask' as const,
+			body,
+			asked: request,
+			chat: 'reader' as const,
+			layer: null,
+		}
 		const tour = asked.as?.kind === 'explain' ? asked.as.tour : null
 		const ask = {
 			key,
@@ -244,12 +262,13 @@ export function questionDesk(
 			title,
 			order: 0,
 			yields: true,
+			local: request.checked?.complete === true,
 			holds: tour ? tour.stops.map((each) => partId(tour.within, each.name)) : [],
 			work,
 		}
 		const job = queue.want(ask, 'reader')
 		if (!job) return send({ kind: 'error', message: 'ken is closing.' })
-		if (!questions.has(key)) questions.set(key, asked.text)
+		if (!questions.has(key)) questions.set(key, request)
 		await follow(key, gone, send)
 	}
 
@@ -257,7 +276,9 @@ export function questionDesk(
 	async function follow(key: string, gone: AbortSignal, send: (line: QuestionLine) => void): Promise<boolean> {
 		const job = queue.view().find((each) => each.key === key && ['waiting', 'running'].includes(each.state.kind))
 		if (!job) return false
-		send({ kind: 'job', key, question: questions.get(key) ?? job.title })
+		const request = questions.get(key)
+		send({ kind: 'job', key, question: request?.text ?? job.title })
+		if (request?.checked && !request.checked.complete) send({ kind: 'preview', item: request.checked.item })
 		if (job.state.kind === 'waiting') send({ kind: 'waiting' })
 		// A run that said its error, or saved what it made, has told the reader already.
 		let told = false
@@ -275,10 +296,9 @@ export function questionDesk(
 
 	async function run(
 		chat: Chat,
-		question: string,
+		{ text: question, as, queuedAt, checked, previewMs }: Asked,
 		stop: AbortSignal,
 		send: (line: QuestionLine) => void,
-		as?: Asking,
 		yieldToReader?: () => Promise<void>,
 	): Promise<{ ran: Ran; entry: HistoryEntry | null }> {
 		const after = as?.kind === 'question' ? as.after : undefined
@@ -294,7 +314,7 @@ export function questionDesk(
 		}
 		send({ kind: 'asked', question })
 		const events: ChatEvent[] = []
-		for await (const event of chat.ask(question, stop, as, id, yieldToReader)) {
+		for await (const event of chat.ask(question, stop, as, id, { yieldToReader, queuedAt, checked, previewMs })) {
 			events.push(event)
 			if (event.kind === 'item') send({ ...event, item: drawnItem(event.item) })
 			else if (event.kind === 'replied') {

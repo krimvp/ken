@@ -105,6 +105,7 @@ export function day(date, now = new Date()) {
 
 // What a run of ken's model costs the reader, said the same way beside every button that starts one. It names no
 // number, since the time is the model's: measured runs took 30 to 90 seconds on one model and 3 to 16 minutes on another.
+export const ASK_COST = 'Uses the model when a saved note cannot answer.'
 export const RUN_COST = "One run of ken's model, a few minutes."
 
 // A button that runs ken's model, with what that costs beside it.
